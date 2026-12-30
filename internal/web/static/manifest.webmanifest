@@ -1,0 +1,26 @@
+{
+  "id": "/",
+  "name": "Diary Berdua",
+  "short_name": "Diary",
+  "description": "Jurnal, task harian, dan pengeluaran berdua.",
+  "lang": "id",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#eff7f2",
+  "theme_color": "#a5dcc1",
+  "icons": [
+    { "src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Tulis jurnal", "url": "/?add=journals", "icons": [{ "src": "/static/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Tambah task", "url": "/?add=tasks", "icons": [{ "src": "/static/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Catat pengeluaran", "url": "/?add=expenses", "icons": [{ "src": "/static/icon-192.png", "sizes": "192x192" }] }
+  ],
+  "screenshots": [
+    { "src": "/static/shot-mobile.webp", "sizes": "780x1688", "type": "image/webp", "form_factor": "narrow", "label": "Halaman harian" },
+    { "src": "/static/shot-desktop.webp", "sizes": "1280x800", "type": "image/webp", "form_factor": "wide", "label": "Dua diary berdampingan" }
+  ]
+}

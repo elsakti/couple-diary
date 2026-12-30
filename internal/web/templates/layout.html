@@ -1,0 +1,61 @@
+{{define "layout"}}<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{.Title}} - Diary Berdua</title>
+<meta name="theme-color" content="#a5dcc1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1c4535" media="(prefers-color-scheme: dark)">
+<link rel="preload" href="{{asset "gantari.woff2"}}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{asset "app.css"}}">
+<link rel="manifest" href="/static/manifest.webmanifest">
+<link rel="icon" href="/static/icon-192.png">
+<link rel="apple-touch-icon" href="/static/icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Diary">
+<script src="{{asset "app.js"}}" defer></script>
+</head>
+<body{{with .User}} data-user="{{.ID}}"{{end}}>
+<main>{{template "main" .}}</main>
+{{if .User}}
+<nav class="dock" aria-label="Menu utama">
+  <a href="/"{{if eq .Nav "day"}} aria-current="page"{{end}}>{{icon "book-open"}}Harian</a>
+  <details class="create">
+    <summary aria-label="Tambah catatan">{{icon "plus"}}</summary>
+    <div>
+      <a href="/?{{with .Date}}d={{.}}&amp;{{end}}add=journals">{{icon "notebook-pen"}}Tulis jurnal</a>
+      <a href="/?{{with .Date}}d={{.}}&amp;{{end}}add=tasks">{{icon "list-checks"}}Tambah task</a>
+      <a href="/?{{with .Date}}d={{.}}&amp;{{end}}add=expenses">{{icon "wallet"}}Catat pengeluaran</a>
+    </div>
+  </details>
+  <a href="/expenses"{{if eq .Nav "month"}} aria-current="page"{{end}}>{{icon "wallet"}}Pengeluaran</a>
+  <a href="/settings"{{if eq .Nav "settings"}} aria-current="page"{{end}}>{{icon "user-round"}}Akun</a>
+</nav>
+{{end}}
+<p id="toast" role="status" aria-live="polite" hidden></p>
+</body>
+</html>{{end}}
+
+{{define "tabs"}}
+<fieldset class="tabs">
+  <legend class="sr">Halaman yang ditampilkan</legend>
+  <input type="radio" name="tab" id="tab-mine" checked><label for="tab-mine"><span class="avatar me">{{initial .User.Name}}</span>{{.User.Name}}</label>
+  <input type="radio" name="tab" id="tab-theirs"><label for="tab-theirs"><span class="avatar">{{initial .Data.Partner.Name}}</span>{{.Data.Partner.Name}}</label>
+</fieldset>
+{{end}}
+
+{{define "invite-card"}}
+<section class="card invite">
+  <img src="{{asset "art-love.svg"}}" alt="" width="180" height="135">
+  <h2>Ajak pasanganmu</h2>
+  <p>Catatannya akan muncul di sini, dan catatanmu muncul di akunnya. Keduanya tetap terpisah.</p>
+  <a class="button" href="/settings">Hubungkan pasangan</a>
+</section>
+{{end}}
+
+{{define "install"}}
+<div class="card install" data-install hidden>
+  <img src="/static/icon-192.png" alt="" width="44" height="44">
+  <div><strong>Pasang di layar utama</strong><p data-install-hint>Buka seperti aplikasi, tanpa bilah alamat.</p></div>
+  <button type="button" data-install-button>Pasang</button>
+</div>
+{{end}}

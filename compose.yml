@@ -1,0 +1,25 @@
+services:
+  app:
+    image: couple-diary:latest
+    build: .
+    container_name: couple-diary
+    restart: unless-stopped
+    environment:
+      APP_TZ: ${APP_TZ:-Asia/Jakarta}
+      SIGNUP_CODE: ${SIGNUP_CODE:-}
+      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-X-Forwarded-For}
+    volumes:
+      - diary-data:/data
+    ports:
+      - "127.0.0.1:${HOST_PORT:-7090}:7090" # hanya untuk reverse proxy di host, tidak terbuka ke internet
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "2" }
+
+volumes:
+  diary-data:

@@ -1,0 +1,16 @@
+{{define "main"}}
+<div class="door">
+  <h1>Buat akun</h1>
+  {{if .Data.SignupOpen}}
+  <form method="post" action="/register" class="card">
+    {{with .Data.Error}}<p class="notice error" role="alert">{{.}}</p>{{end}}
+    <label>Kode pendaftaran<input name="signup_code" required autocomplete="off"></label>
+    <label>Nama<input name="name" value="{{.Data.Name}}" maxlength="40" required autocomplete="name"></label>
+    <label>Username<input name="username" value="{{.Data.Username}}" minlength="3" maxlength="30" required autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+    <label>Password, minimal 10 karakter<input type="password" name="password" minlength="10" maxlength="128" required autocomplete="new-password"></label>
+    <button>Buat akun</button>
+  </form>
+  {{else}}<p class="notice">Pendaftaran sedang ditutup.</p>{{end}}
+  <p>Sudah punya akun? <a href="/login">Masuk</a></p>
+</div>
+{{end}}

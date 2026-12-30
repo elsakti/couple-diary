@@ -1,0 +1,61 @@
+{{define "main"}}{{$d := .Data}}
+<header class="hero">
+  <div class="title"><h1>Akun</h1></div>
+  <section class="card profile">
+    <span class="avatar me">{{initial .User.Name}}</span>
+    {{with $d.Partner}}<span class="bond">{{icon "heart"}}</span><span class="avatar">{{initial .Name}}</span>{{end}}
+    <p><strong>{{.User.Name}}{{with $d.Partner}} &amp; {{.Name}}{{end}}</strong><small>@{{.User.Username}}</small></p>
+  </section>
+</header>
+<div class="narrow">
+{{with $d.Error}}<p class="notice error" role="alert">{{.}}</p>{{end}}
+{{with $d.Notice}}<p class="notice" role="status">{{.}}</p>{{end}}
+{{template "install"}}
+
+<section class="card">
+  <header><span class="badge">{{icon "heart"}}</span><h2>Pasangan</h2></header>
+  {{if $d.Partner}}
+  <p>Kamu dan <strong>{{$d.Partner.Name}}</strong> bisa membaca catatan satu sama lain, kecuali yang privat.</p>
+  <form method="post" action="/settings/unpair" data-confirm="Putuskan hubungan? Kalian langsung tidak bisa membaca catatan satu sama lain.">
+    <button class="danger">{{icon "unlink"}}Putuskan hubungan</button>
+  </form>
+  {{else}}
+  <p>Setelah terhubung, pasangan bisa membaca <strong>semua</strong> catatanmu yang tidak privat, termasuk catatan lama.</p>
+  {{if $d.Code}}
+  <p class="code">{{$d.Code}}</p>
+  <p>Kirim kode ini ke pasanganmu. Berlaku 24 jam, sekali pakai, dan hanya ditampilkan sekarang.</p>
+  {{end}}
+  <form method="post" action="/settings/invite"><button{{if $d.Code}} class="soft"{{end}}>{{if $d.Code}}Buat kode baru{{else}}Buat kode undangan{{end}}</button></form>
+  <form method="post" action="/settings/pair" class="joined">
+    <label>Punya kode dari pasangan?<input name="code" required autocomplete="off" autocapitalize="characters" placeholder="ABCDE-FGHIJ"></label>
+    <button class="soft">Hubungkan</button>
+  </form>
+  {{end}}
+</section>
+
+<section class="card list">
+  <details><summary>{{icon "pencil"}}Ubah nama{{icon "chevron-right"}}</summary>
+    <form method="post" action="/settings/name">
+      <label>Nama<input name="name" value="{{.User.Name}}" maxlength="40" required autocomplete="name"></label>
+      <button>Simpan nama</button>
+    </form>
+  </details>
+  <details><summary>{{icon "key-round"}}Ganti password{{icon "chevron-right"}}</summary>
+    <form method="post" action="/settings/password">
+      <input type="hidden" autocomplete="username" value="{{.User.Username}}">
+      <label>Password saat ini<input type="password" name="current_password" required autocomplete="current-password"></label>
+      <label>Password baru, minimal 10 karakter<input type="password" name="new_password" minlength="10" maxlength="128" required autocomplete="new-password"></label>
+      <button>Ganti password</button>
+      <small>Semua perangkat akan keluar dan perlu masuk lagi.</small>
+    </form>
+  </details>
+  <details><summary>{{icon "lock"}}Jadikan semua catatan privat{{icon "chevron-right"}}</summary>
+    <form method="post" action="/settings/hide-all" data-confirm="Jadikan semua catatanmu yang sudah ada privat?">
+      <p>Berlaku untuk semua catatan yang sudah ada. Catatan baru tetap mengikuti pilihanmu saat menulis.</p>
+      <button>Jadikan semua privat</button>
+    </form>
+  </details>
+  <form method="post" action="/logout" data-logout><button class="item">{{icon "log-out"}}Keluar</button></form>
+</section>
+</div>
+{{end}}

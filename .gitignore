@@ -1,0 +1,6 @@
+.env
+data/
+backups/
+/couple-diary
+*.db
+*.db-*

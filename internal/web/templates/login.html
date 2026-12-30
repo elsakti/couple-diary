@@ -1,0 +1,14 @@
+{{define "main"}}
+<div class="door">
+  <img src="{{asset "art-read.svg"}}" alt="" width="300" height="225">
+  <h1>Diary Berdua</h1>
+  <p>Dua diary yang saling terbuka.</p>
+  <form method="post" action="/login" class="card">
+    {{with .Data.Error}}<p class="notice error" role="alert">{{.}}</p>{{end}}
+    <label>Username<input name="username" value="{{.Data.Username}}" required autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+    <label>Password<input type="password" name="password" required autocomplete="current-password"></label>
+    <button>Masuk</button>
+  </form>
+  {{if .Data.SignupOpen}}<p>Belum punya akun? <a href="/register">Buat akun</a></p>{{end}}
+</div>
+{{end}}

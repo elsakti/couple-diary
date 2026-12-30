@@ -1,0 +1,55 @@
+{{define "main"}}{{$d := .Data}}
+<header class="hero">
+  <div class="title month">
+    <a class="round" href="/expenses?m={{$d.Prev}}" aria-label="Bulan sebelumnya">{{icon "chevron-left"}}</a>
+    <h1>{{$d.Heading}}</h1>
+    <a class="round" href="/expenses?m={{$d.Next}}" aria-label="Bulan berikutnya">{{icon "chevron-right"}}</a>
+  </div>
+  <section class="card total">
+    {{if $d.Partner}}
+    <p>Total berdua <strong>{{rupiah $d.Together}}</strong></p>
+    <dl><div><dt>{{.User.Name}}</dt><dd>{{rupiah $d.MineShared}}</dd></div><div><dt>{{$d.Partner.Name}}</dt><dd>{{rupiah $d.Theirs.Total}}</dd></div></dl>
+    <small>Pengeluaran privat tidak dihitung di sini.</small>
+    {{else}}
+    <p>Total bulan ini <strong>{{rupiah $d.Mine.Total}}</strong></p>
+    {{end}}
+  </section>
+</header>
+{{if $d.Partner}}{{template "tabs" .}}{{end}}
+<div class="columns">
+  <div class="column mine">
+    {{if $d.Partner}}<h2 class="who"><span class="avatar me">{{initial .User.Name}}</span>{{.User.Name}}</h2>{{end}}
+    {{template "ledger" $d.Mine}}
+  </div>
+  {{if $d.Partner}}
+  <div class="column theirs">
+    <h2 class="who"><span class="avatar">{{initial $d.Partner.Name}}</span>{{$d.Partner.Name}}</h2>
+    {{template "ledger" $d.Theirs}}
+  </div>
+  {{else}}{{template "invite-card"}}{{end}}
+</div>
+{{end}}
+
+{{define "ledger"}}{{$total := .Total}}
+<section class="card">
+  <header><h3>Per kategori</h3><strong class="money">{{rupiah .Total}}</strong></header>
+  {{if .Private}}<p class="none">Termasuk {{rupiah .Private}} yang privat, hanya kamu yang melihatnya.</p>{{end}}
+  {{if .Categories}}
+  <ul>
+  {{range .Categories}}
+    <li class="row expense share"><span class="badge">{{icon .Icon}}</span><p>{{.Label}}</p><span class="money">{{rupiah .Amount}}</span><progress max="{{$total}}" value="{{.Amount}}" aria-label="Porsi {{.Label}}"></progress></li>
+  {{end}}
+  </ul>
+  {{else}}<div class="blank"><img src="{{asset "art-treat.svg"}}" alt="" width="172" height="129"><p>Belum ada pengeluaran bulan ini.</p></div>{{end}}
+</section>
+{{if .Items}}
+<section class="card">
+  <header><h3>Rincian</h3></header>
+  <ul>
+  {{range .Items}}
+    <li class="row expense"><span class="badge">{{icon (categoryIcon .Category)}}</span><p>{{or .Note (category .Category)}}{{if .Private}} <span class="private">{{icon "lock"}}Privat</span>{{end}}<small><a href="/?d={{.Date}}">{{dayOf .Date}}</a></small></p><span class="money">{{rupiah .Amount}}</span></li>
+  {{end}}
+  </ul>
+</section>
+{{end}}
+{{end}}
