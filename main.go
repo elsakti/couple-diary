@@ -82,6 +82,8 @@ func serve(ctx context.Context, addr string, st *store.Store) error {
 		IdleTimeout:       2 * time.Minute,
 	}
 
+	go handler.RunReminders(ctx)
+
 	failed := make(chan error, 1)
 	go func() { failed <- srv.ListenAndServe() }()
 	slog.Info("server jalan", "addr", addr)

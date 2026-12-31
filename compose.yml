@@ -11,7 +11,7 @@ services:
     volumes:
       - diary-data:/data
     ports:
-      - "127.0.0.1:${HOST_PORT:-7090}:7090" # hanya untuk reverse proxy di host, tidak terbuka ke internet
+      - "${BIND_IP:-127.0.0.1}:${HOST_PORT:-7090}:7090" # BIND_IP = IP privat VPS, supaya proxy provider bisa masuk
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]

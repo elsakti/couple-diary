@@ -1,6 +1,8 @@
 package web
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"sort"
 	"strconv"
@@ -28,6 +30,8 @@ type dayData struct {
 	Partner            *store.User
 	Categories         []category
 	MySpent, TheySpent int64
+	Wallets            []store.Wallet
+	Wallet             int64 // dompet yang terpilih di form
 }
 
 type weekDay struct {
@@ -67,6 +71,14 @@ func (s *Server) day(w http.ResponseWriter, r *http.Request, u store.User) {
 			d.DoneCount++
 		}
 	}
+	if d.Wallets, err = s.store.Wallets(ctx, u.ID, key, key); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if d.Wallet, err = s.store.LastWallet(ctx, u.ID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	d.MySpent, d.TheySpent = sum(d.Mine.Expenses), sum(d.Theirs.Expenses)
 
 	monday := date.AddDate(0, 0, -(int(date.Weekday())+6)%7)
@@ -89,7 +101,7 @@ func (s *Server) day(w http.ResponseWriter, r *http.Request, u store.User) {
 			Selected: k == key, Today: k == today, MineActive: mine[k], TheyActive: theirs[k],
 		})
 	}
-	s.render(w, http.StatusOK, "day", view{Title: d.Heading, Nav: "day", User: &u, Date: key, Data: d})
+	s.render(w, r, http.StatusOK, "day", view{Title: d.Heading, Nav: "day", User: &u, Date: key, Data: d})
 }
 
 type monthData struct {
@@ -97,11 +109,13 @@ type monthData struct {
 	Mine, Theirs         ledger
 	Partner              *store.User
 	Together, MineShared int64
+	From, To             string // isian awal form laporan
 }
 
 type ledger struct {
 	Total, Private int64
 	Categories     []categoryTotal
+	Wallets        []categoryTotal // kosong bila tidak ada yang memakai dompet
 	Items          []store.Expense
 }
 
@@ -136,33 +150,53 @@ func (s *Server) month(w http.ResponseWriter, r *http.Request, u store.User) {
 	d := monthData{
 		Heading: monthTitle(from), Partner: partner,
 		Prev: from.AddDate(0, -1, 0).Format(monthLayout), Next: until.Format(monthLayout),
+		From: from.Format(dateLayout), To: until.AddDate(0, 0, -1).Format(dateLayout),
 		Mine: newLedger(mine), Theirs: newLedger(theirs),
 	}
 	// Catatan privat dikeluarkan supaya totalnya sama di kedua akun dan tidak membocorkan
 	// jumlah yang disembunyikan.
 	d.MineShared = d.Mine.Total - d.Mine.Private
 	d.Together = d.MineShared + d.Theirs.Total
-	s.render(w, http.StatusOK, "month", view{Title: "Pengeluaran " + d.Heading, Nav: "month", User: &u, Data: d})
+	s.render(w, r, http.StatusOK, "month", view{Title: "Pengeluaran " + d.Heading, Nav: "month", User: &u, Data: d})
 }
 
 func newLedger(items []store.Expense) ledger {
 	l := ledger{Items: items}
-	totals := map[string]int64{}
+	totals, wallets := map[string]int64{}, map[string]int64{}
 	for _, e := range items {
 		l.Total += e.Amount
 		if e.Private {
 			l.Private += e.Amount
 		}
 		totals[e.Category] += e.Amount
+		wallets[e.Wallet] += e.Amount
 	}
 	for key, amount := range totals {
 		l.Categories = append(l.Categories, categoryTotal{categoryLabel(key), categoryIcon(key), amount})
 	}
-	sort.Slice(l.Categories, func(i, j int) bool {
-		a, b := l.Categories[i], l.Categories[j]
+	sortTotals(l.Categories)
+	if len(wallets) > 1 || len(wallets) == 1 && wallets[""] == 0 {
+		for name, amount := range wallets {
+			if name == "" {
+				name = noWallet
+			}
+			l.Wallets = append(l.Wallets, categoryTotal{name, "wallet", amount})
+		}
+		sortTotals(l.Wallets)
+	}
+	return l
+}
+
+func sortTotals(items []categoryTotal) {
+	sortBy(items, func(c categoryTotal) categoryTotal { return c })
+}
+
+// sortBy mengurutkan dari jumlah terbesar, lalu nama.
+func sortBy[T any](items []T, key func(T) categoryTotal) {
+	sort.Slice(items, func(i, j int) bool {
+		a, b := key(items[i]), key(items[j])
 		return a.Amount > b.Amount || a.Amount == b.Amount && a.Label < b.Label
 	})
-	return l
 }
 
 func sum(items []store.Expense) (total int64) {
@@ -214,7 +248,7 @@ func (s *Server) addExpense(w http.ResponseWriter, r *http.Request, u store.User
 	}
 	e := store.Expense{
 		Amount: amount, Category: r.FormValue("category"),
-		Note: strings.TrimSpace(r.FormValue("note")), Private: r.FormValue("private") == "1",
+		Note: strings.TrimSpace(r.FormValue("note")), Private: r.FormValue("private") == "1", WalletID: walletID(r),
 	}
 	if !validCategory(e.Category) {
 		s.reject(w, r, http.StatusUnprocessableEntity, "Pilih kategori yang tersedia.")
@@ -226,8 +260,24 @@ func (s *Server) addExpense(w http.ResponseWriter, r *http.Request, u store.User
 	}
 	s.withDate(w, r, func(date string) error {
 		e.Date = date
-		return s.store.AddExpense(r.Context(), u.ID, e)
+		return walletGone(s.store.AddExpense(r.Context(), u.ID, e))
 	})
+}
+
+func (s *Server) setExpenseWallet(w http.ResponseWriter, r *http.Request, u store.User) {
+	s.withDate(w, r, func(string) error {
+		return walletGone(s.store.SetExpenseWallet(r.Context(), u.ID, pathID(r), walletID(r)))
+	})
+}
+
+var errWalletGone = fmt.Errorf("dompet atau pengeluaran: %w", store.ErrNotFound)
+
+// walletGone membedakan pesan untuk dompet yang sudah dihapus di perangkat lain.
+func walletGone(err error) error {
+	if errors.Is(err, store.ErrNotFound) {
+		return errWalletGone
+	}
+	return err
 }
 
 func (s *Server) setPrivate(w http.ResponseWriter, r *http.Request, u store.User) {

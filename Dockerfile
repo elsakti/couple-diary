@@ -11,6 +11,8 @@ RUN CGO_ENABLED=1 go build -trimpath -tags "osusergo netgo sqlite_omit_load_exte
 
 FROM scratch
 COPY --from=build /couple-diary /couple-diary
+# Dibutuhkan untuk HTTPS keluar ke layanan push.
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build --chown=65532:65532 /empty/data /data
 COPY --from=build --chown=65532:65532 /empty/tmp /tmp
 USER 65532:65532

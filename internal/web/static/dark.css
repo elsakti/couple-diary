@@ -1,0 +1,12 @@
+/* Hanya dimuat untuk tema gelap, atau lewat media query bila mengikuti perangkat. */
+:root {
+  color-scheme: dark;
+  --bg: #0f1915; --sky: #1c4535; --card: #18251f; --tint: #1f2f28; --mint: #254438;
+  --text: #e5f1eb; --soft: #9db5aa; --line: #2a3d34;
+  --green: #6fd3a8; --on-green: #0c2a1e; --leaf: #55b98d;
+  --peach: #553622; --on-peach: #ffd2b3; --mark: #f0aa79; --danger: #ff9d94;
+  --me: #3fa67b; --them: #d07f45;
+  --shadow: none;
+}
+/* Membalik terang-gelap ilustrasi tanpa mengubah rona hijaunya. */
+img[src*="/art-"] { filter: invert(1) hue-rotate(180deg); }

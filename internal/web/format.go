@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"couple-diary/internal/store"
 )
 
 const dateLayout = "2006-01-02"
@@ -48,6 +50,18 @@ func categoryIcon(key string) string {
 	return "shapes"
 }
 
+// expenseMeta adalah keterangan kecil di bawah judul pengeluaran.
+func expenseMeta(e store.Expense) string {
+	var parts []string
+	if e.Note != "" { // tanpa catatan, kategori sudah menjadi judulnya
+		parts = append(parts, categoryLabel(e.Category))
+	}
+	if e.Wallet != "" {
+		parts = append(parts, e.Wallet)
+	}
+	return strings.Join(parts, ", ")
+}
+
 func initial(name string) string {
 	for _, r := range name {
 		return strings.ToUpper(string(r))
@@ -78,8 +92,12 @@ func validCategory(key string) bool {
 }
 
 func rupiah(n int64) string {
-	digits := strconv.FormatInt(n, 10)
 	var b strings.Builder
+	if n < 0 {
+		b.WriteByte('-')
+		n = -n
+	}
+	digits := strconv.FormatInt(n, 10)
 	b.WriteString("Rp")
 	for i, d := range digits {
 		if i > 0 && (len(digits)-i)%3 == 0 {

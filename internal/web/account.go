@@ -75,12 +75,12 @@ type accountForm struct {
 }
 
 func (s *Server) loginForm(w http.ResponseWriter, r *http.Request) {
-	s.renderLogin(w, http.StatusOK, accountForm{})
+	s.renderLogin(w, r, http.StatusOK, accountForm{})
 }
 
-func (s *Server) renderLogin(w http.ResponseWriter, status int, f accountForm) {
+func (s *Server) renderLogin(w http.ResponseWriter, r *http.Request, status int, f accountForm) {
 	f.SignupOpen = s.cfg.SignupCode != ""
-	s.render(w, status, "login", view{Title: "Masuk", Data: f})
+	s.render(w, r, status, "login", view{Title: "Masuk", Data: f})
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
@@ -88,7 +88,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	userKey := "login-user:" + f.Username
 	if !s.limiter.allow("login-ip:"+s.clientIP(r), 20, 15*time.Minute) || !s.limiter.allow(userKey, 10, 15*time.Minute) {
 		f.Error = "Terlalu banyak percobaan. Coba lagi dalam 15 menit."
-		s.renderLogin(w, http.StatusTooManyRequests, f)
+		s.renderLogin(w, r, http.StatusTooManyRequests, f)
 		return
 	}
 	user, err := s.store.UserByUsername(r.Context(), f.Username)
@@ -102,7 +102,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	if ok := checkPassword(hash, limitPassword(r.FormValue("password"))); !ok || err != nil {
 		f.Error = "Username atau password salah."
-		s.renderLogin(w, http.StatusUnauthorized, f)
+		s.renderLogin(w, r, http.StatusUnauthorized, f)
 		return
 	}
 	s.limiter.clear(userKey)
@@ -122,12 +122,12 @@ func limitPassword(p string) string {
 }
 
 func (s *Server) registerForm(w http.ResponseWriter, r *http.Request) {
-	s.renderRegister(w, http.StatusOK, accountForm{})
+	s.renderRegister(w, r, http.StatusOK, accountForm{})
 }
 
-func (s *Server) renderRegister(w http.ResponseWriter, status int, f accountForm) {
+func (s *Server) renderRegister(w http.ResponseWriter, r *http.Request, status int, f accountForm) {
 	f.SignupOpen = s.cfg.SignupCode != ""
-	s.render(w, status, "register", view{Title: "Buat akun", Data: f})
+	s.render(w, r, status, "register", view{Title: "Buat akun", Data: f})
 }
 
 func (s *Server) register(w http.ResponseWriter, r *http.Request) {
@@ -156,7 +156,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if f.Error != "" {
-		s.renderRegister(w, status, f)
+		s.renderRegister(w, r, status, f)
 		return
 	}
 
@@ -168,7 +168,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	id, err := s.store.CreateUser(r.Context(), f.Username, f.Name, hash)
 	if errors.Is(err, store.ErrUsernameTaken) {
 		f.Error = "Username sudah dipakai. Pilih yang lain."
-		s.renderRegister(w, http.StatusConflict, f)
+		s.renderRegister(w, r, http.StatusConflict, f)
 		return
 	}
 	if err == nil {
@@ -202,11 +202,13 @@ type settingsData struct {
 	Code    string
 	Error   string
 	Notice  string
+	Themes  []theme
+	PushKey string
 }
 
 func (s *Server) settings(w http.ResponseWriter, r *http.Request, u store.User) {
 	notices := map[string]string{
-		"name": "Nama disimpan.", "pair": "Kalian sudah terhubung.",
+		"name": "Nama disimpan.", "theme": "Tema disimpan.", "pair": "Kalian sudah terhubung.",
 		"unpair": "Hubungan diputus. Catatanmu tetap utuh.", "hide": "Semua catatan lamamu sekarang privat.",
 	}
 	s.renderSettings(w, r, http.StatusOK, u, settingsData{Notice: notices[r.URL.Query().Get("ok")]})
@@ -218,8 +220,8 @@ func (s *Server) renderSettings(w http.ResponseWriter, r *http.Request, status i
 		s.fail(w, r, err)
 		return
 	}
-	d.Partner = partner
-	s.render(w, status, "settings", view{Title: "Pengaturan", Nav: "settings", User: &u, Data: d})
+	d.Partner, d.Themes, d.PushKey = partner, themes, s.push.publicKey()
+	s.render(w, r, status, "settings", view{Title: "Pengaturan", Nav: "settings", User: &u, Data: d})
 }
 
 // partner mengembalikan nil bila belum terhubung.

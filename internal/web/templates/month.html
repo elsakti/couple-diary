@@ -13,6 +13,22 @@
     {{else}}
     <p>Total bulan ini <strong>{{rupiah $d.Mine.Total}}</strong></p>
     {{end}}
+    <details class="add report"><summary>{{icon "download"}}Unduh laporan PDF</summary>
+      <form action="/report.pdf" method="get">
+        <div class="halves">
+          <label>Dari<input type="date" name="from" value="{{$d.From}}" required></label>
+          <label>Sampai<input type="date" name="to" value="{{$d.To}}" required></label>
+        </div>
+        {{if $d.Partner}}
+        <fieldset class="picks"><legend>Isi laporan</legend>
+          <label><input type="radio" name="scope" value="mine" checked><span>Punyaku</span></label>
+          <label><input type="radio" name="scope" value="both"><span>Berdua</span></label>
+        </fieldset>
+        <small>Punyaku memuat catatan privat dan saldo dompet. Berdua tidak.</small>
+        {{end}}
+        <div class="actions"><label class="switch"><input type="checkbox" name="detail" value="1" checked>Sertakan rincian</label><button>Unduh PDF</button></div>
+      </form>
+    </details>
   </section>
 </header>
 {{if $d.Partner}}{{template "tabs" .}}{{end}}
@@ -42,12 +58,22 @@
   </ul>
   {{else}}<div class="blank"><img src="{{asset "art-treat.svg"}}" alt="" width="172" height="129"><p>Belum ada pengeluaran bulan ini.</p></div>{{end}}
 </section>
+{{if .Wallets}}
+<section class="card">
+  <header><h3>Per dompet</h3></header>
+  <ul>
+  {{range .Wallets}}
+    <li class="row expense share"><span class="badge">{{icon .Icon}}</span><p>{{.Label}}</p><span class="money">{{rupiah .Amount}}</span><progress max="{{$total}}" value="{{.Amount}}" aria-label="Porsi {{.Label}}"></progress></li>
+  {{end}}
+  </ul>
+</section>
+{{end}}
 {{if .Items}}
 <section class="card">
   <header><h3>Rincian</h3></header>
   <ul>
   {{range .Items}}
-    <li class="row expense"><span class="badge">{{icon (categoryIcon .Category)}}</span><p>{{or .Note (category .Category)}}{{if .Private}} <span class="private">{{icon "lock"}}Privat</span>{{end}}<small><a href="/?d={{.Date}}">{{dayOf .Date}}</a></small></p><span class="money">{{rupiah .Amount}}</span></li>
+    <li class="row expense"><span class="badge">{{icon (categoryIcon .Category)}}</span><p>{{or .Note (category .Category)}}{{if .Private}} <span class="private">{{icon "lock"}}Privat</span>{{end}}<small><a href="/?d={{.Date}}">{{dayOf .Date}}</a>{{with expenseMeta .}}, {{.}}{{end}}</small></p><span class="money">{{rupiah .Amount}}</span></li>
   {{end}}
   </ul>
 </section>

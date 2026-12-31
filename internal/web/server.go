@@ -39,15 +39,20 @@ type Server struct {
 	static    fs.FS
 	version   string
 	worker    []byte
+	push      *pusher
+	handler   http.Handler
 }
 
-func New(cfg Config, st *store.Store) (http.Handler, error) {
+func New(cfg Config, st *store.Store) (*Server, error) {
 	static, err := fs.Sub(assets, "static")
 	if err != nil {
 		return nil, err
 	}
 	s := &Server{cfg: cfg, store: st, limiter: newLimiter(), static: static, templates: map[string]*template.Template{}}
 
+	if s.push, err = newPusher(st); err != nil {
+		return nil, err
+	}
 	if s.version, err = hashFiles(assets); err != nil {
 		return nil, err
 	}
@@ -66,6 +71,7 @@ func New(cfg Config, st *store.Store) (http.Handler, error) {
 			return template.HTML(`<svg class="i" aria-hidden="true"><use href="/static/icons.svg?v=` + s.version + `#` + name + `"/></svg>`)
 		},
 		"categoryIcon": categoryIcon,
+		"expenseMeta":  expenseMeta,
 		"initial":      initial,
 		"clock":        func(t time.Time) string { return t.In(cfg.Location).Format("15:04") },
 		"args": func(kind string, id int64, private bool, date string) entryArgs {
@@ -76,15 +82,18 @@ func New(cfg Config, st *store.Store) (http.Handler, error) {
 			return strconv.Itoa(t.Day()) + " " + monthNames[t.Month()][:3]
 		},
 	}
-	for _, name := range []string{"day", "month", "settings", "login", "register", "message"} {
+	for _, name := range []string{"day", "month", "wallets", "dashboard", "settings", "login", "register", "message"} {
 		t, err := template.New("").Funcs(funcs).ParseFS(assets, "templates/layout.html", "templates/"+name+".html")
 		if err != nil {
 			return nil, err
 		}
 		s.templates[name] = t
 	}
-	return s.routes(), nil
+	s.handler = s.routes()
+	return s, nil
 }
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.handler.ServeHTTP(w, r) }
 
 func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
@@ -105,16 +114,31 @@ func (s *Server) routes() http.Handler {
 
 	mux.HandleFunc("GET /{$}", s.auth(s.day))
 	mux.HandleFunc("GET /expenses", s.auth(s.month))
+	mux.HandleFunc("GET /dashboard", s.auth(s.dashboard))
+	mux.HandleFunc("GET /report.pdf", s.auth(s.report))
 	mux.HandleFunc("POST /entries/journals", s.auth(s.addJournal))
 	mux.HandleFunc("POST /entries/journals/{id}/body", s.auth(s.updateJournal))
 	mux.HandleFunc("POST /entries/tasks", s.auth(s.addTask))
 	mux.HandleFunc("POST /entries/tasks/{id}/done", s.auth(s.setTaskDone))
 	mux.HandleFunc("POST /entries/expenses", s.auth(s.addExpense))
+	mux.HandleFunc("POST /entries/expenses/{id}/wallet", s.auth(s.setExpenseWallet))
 	mux.HandleFunc("POST /entries/{kind}/{id}/private", s.auth(s.setPrivate))
 	mux.HandleFunc("POST /entries/{kind}/{id}/delete", s.auth(s.deleteEntry))
 
+	mux.HandleFunc("GET /wallets", s.auth(s.wallets))
+	mux.HandleFunc("POST /wallets", s.auth(s.addWallet))
+	mux.HandleFunc("POST /wallets/{id}/name", s.auth(s.renameWallet))
+	mux.HandleFunc("POST /wallets/{id}/delete", s.auth(s.deleteWallet))
+	mux.HandleFunc("POST /wallets/{id}/income", s.auth(s.addIncome))
+	mux.HandleFunc("POST /income/{id}/delete", s.auth(s.deleteIncome))
+
+	mux.HandleFunc("POST /push/subscribe", s.auth(s.subscribe))
+	mux.HandleFunc("POST /push/unsubscribe", s.auth(s.unsubscribe))
+	mux.HandleFunc("POST /push/test", s.auth(s.testPush))
+
 	mux.HandleFunc("GET /settings", s.auth(s.settings))
 	mux.HandleFunc("POST /settings/name", s.auth(s.updateName))
+	mux.HandleFunc("POST /settings/theme", s.auth(s.updateTheme))
 	mux.HandleFunc("POST /settings/password", s.auth(s.updatePassword))
 	mux.HandleFunc("POST /settings/invite", s.auth(s.createInvite))
 	mux.HandleFunc("POST /settings/pair", s.auth(s.pair))
@@ -171,7 +195,7 @@ func (s *Server) serveStatic() http.Handler {
 			w.Header().Set("Cache-Control", "public, max-age=3600")
 		}
 		if strings.HasSuffix(r.URL.Path, ".svg") {
-			// Ilustrasi memakai <style> internal untuk mode gelap; skrip tetap diblokir.
+			// Ilustrasi memakai <style> internal; skrip tetap diblokir.
 			w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
 		}
 		files.ServeHTTP(w, r)
@@ -185,7 +209,7 @@ func (s *Server) serviceWorker(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) offline(w http.ResponseWriter, r *http.Request) {
-	s.render(w, http.StatusOK, "message", view{Title: "Tidak ada koneksi", Data: message{
+	s.render(w, r, http.StatusOK, "message", view{Title: "Tidak ada koneksi", Data: message{
 		Text: "Diary butuh koneksi untuk dibuka. Sambungkan internet, lalu muat ulang halaman ini.",
 	}})
 }
@@ -194,6 +218,7 @@ type view struct {
 	Title string
 	Nav   string
 	User  *store.User
+	Theme string // diisi render
 	Date  string // tanggal yang sedang dibuka, dipakai menu tambah
 	Data  any
 }
@@ -208,7 +233,8 @@ type entryArgs struct {
 	Date    string
 }
 
-func (s *Server) render(w http.ResponseWriter, status int, name string, v view) {
+func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name string, v view) {
+	v.Theme = currentTheme(r)
 	var buf bytes.Buffer
 	if err := s.templates[name].ExecuteTemplate(&buf, "layout", v); err != nil {
 		slog.Error("render", "template", name, "err", err)
@@ -227,10 +253,14 @@ func (s *Server) reject(w http.ResponseWriter, r *http.Request, status int, text
 		http.Error(w, text, status)
 		return
 	}
-	s.render(w, status, "message", view{Title: "Belum tersimpan", Data: message{Text: text}})
+	s.render(w, r, status, "message", view{Title: "Belum tersimpan", Data: message{Text: text}})
 }
 
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, errWalletGone) {
+		s.reject(w, r, http.StatusNotFound, "Dompet atau pengeluaran tidak ditemukan. Muat ulang halaman ini.")
+		return
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		s.reject(w, r, http.StatusNotFound, "Catatan tidak ditemukan. Mungkin sudah dihapus.")
 		return

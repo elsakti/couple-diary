@@ -150,6 +150,36 @@ document.addEventListener('keydown', (event) => {
   if (menu) { menu.open = false; menu.querySelector('summary').focus(); }
 });
 
+// Tooltip grafik. Semua angkanya juga ada di tabel "Lihat angkanya".
+const tipBox = document.getElementById('tip');
+function showTip(event) {
+  const hit = event.target.closest?.('.hit');
+  if (!hit) { tipBox.hidden = true; return; }
+  const [title, ...rows] = hit.dataset.tip.split('\n');
+  tipBox.replaceChildren(title, ...rows.map((row) => {
+    const [kind, amount, name] = row.split('\t');
+    const line = document.createElement('p');
+    const value = document.createElement('strong');
+    value.textContent = amount;
+    if (kind) {
+      const key = document.createElement('i');
+      key.className = kind;
+      line.append(key);
+    }
+    line.append(value, name);
+    return line;
+  }));
+  tipBox.hidden = false;
+  const area = hit.getBoundingClientRect();
+  const left = area.left + area.width / 2 - tipBox.offsetWidth / 2;
+  tipBox.style.left = `${Math.max(8, Math.min(left, document.documentElement.clientWidth - tipBox.offsetWidth - 8))}px`;
+  tipBox.style.top = `${Math.max(8, area.top - tipBox.offsetHeight - 6) + scrollY}px`;
+}
+if (tipBox) {
+  document.addEventListener('pointermove', showTip);
+  document.addEventListener('pointerdown', showTip);
+}
+
 // Android/desktop punya prompt instalasi; Safari iOS tidak, jadi hanya bisa diberi petunjuk.
 let installPrompt;
 const installCard = document.querySelector('[data-install]');
@@ -189,3 +219,86 @@ if (adding) {
 }
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
+// Pengingat harian lewat Web Push. Izin diminta hanya saat tombol ditekan; iOS mewajibkannya.
+const pushCard = document.querySelector('[data-push]');
+if (pushCard) setupPush(pushCard);
+
+async function setupPush(card) {
+  const text = card.querySelector('[data-push-text]');
+  const [on, off, test] = ['on', 'off', 'test'].map((k) => card.querySelector(`[data-push-${k}]`));
+  card.hidden = false;
+  if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) {
+    text.textContent = isIOS && !navigator.standalone
+      ? 'Di iPhone, pasang dulu aplikasi ini: di Safari ketuk Bagikan, lalu Tambah ke Layar Utama. Setelah itu buka dari ikonnya dan aktifkan pengingat di sini.'
+      : 'Browser ini belum mendukung notifikasi.';
+    return;
+  }
+
+  const post = async (path, endpoint) => {
+    let res;
+    try {
+      res = await fetch(path, { method: 'POST', body: new URLSearchParams({ endpoint }), headers: { 'X-Requested-With': 'fetch' } });
+    } catch {
+      throw new Error('Tidak ada koneksi. Coba lagi.');
+    }
+    if (res.redirected) location.assign('/login');
+    if (!res.ok) throw new Error((await res.text()).trim());
+  };
+  const show = (active) => {
+    const blocked = Notification.permission === 'denied';
+    text.textContent = blocked
+      ? 'Notifikasi diblokir. Izinkan dulu untuk situs ini di pengaturan browser atau ponsel, lalu buka lagi halaman ini.'
+      : active ? 'Aktif di perangkat ini, setiap hari pukul 20.00.' : 'Notifikasi setiap hari pukul 20.00 untuk mencatat pengeluaran.';
+    on.hidden = active || blocked;
+    off.hidden = !active;
+    test.hidden = !active || blocked;
+  };
+  const action = (button, run) => button.addEventListener('click', async () => {
+    button.disabled = true;
+    try { await run(); } catch (err) { toast(err.message); }
+    button.disabled = false;
+  });
+
+  action(on, async () => {
+    if (await Notification.requestPermission() !== 'granted') { show(false); return; }
+    const registration = await navigator.serviceWorker.ready;
+    let sub;
+    try {
+      // Browser bisa menunggu layanan push tanpa batas, jadi tombolnya diberi batas sendiri.
+      sub = await Promise.race([
+        registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: card.dataset.push }),
+        new Promise((_, reject) => { setTimeout(reject, 30000); }),
+      ]);
+    } catch {
+      throw new Error('Browser gagal mendaftarkan notifikasi. Cek koneksi, lalu coba lagi.');
+    }
+    try {
+      await post('/push/subscribe', sub.endpoint);
+    } catch (err) {
+      await sub.unsubscribe();
+      throw err;
+    }
+    show(true);
+  });
+  action(off, async () => {
+    const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+    if (sub) {
+      await post('/push/unsubscribe', sub.endpoint);
+      await sub.unsubscribe();
+    }
+    show(false);
+  });
+  action(test, async () => {
+    await post('/push/test', '');
+    toast('Contoh dikirim. Tunggu beberapa detik.');
+  });
+
+  show(false);
+  try {
+    const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+    // Daftarkan ulang: server bisa saja sudah membuang langganan ini, atau akunnya berganti.
+    if (sub) await post('/push/subscribe', sub.endpoint);
+    show(Boolean(sub));
+  } catch { /* tetap tampil sebagai belum aktif */ }
+}

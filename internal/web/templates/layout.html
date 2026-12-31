@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{{.Title}} - Diary Berdua</title>
-<meta name="theme-color" content="#a5dcc1" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#1c4535" media="(prefers-color-scheme: dark)">
-<link rel="preload" href="{{asset "gantari.woff2"}}" as="font" type="font/woff2" crossorigin>
+{{if ne .Theme "dark"}}<meta name="theme-color" content="#a5dcc1"{{if eq .Theme "auto"}} media="(prefers-color-scheme: light)"{{end}}>
+{{end}}{{if ne .Theme "light"}}<meta name="theme-color" content="#1c4535"{{if eq .Theme "auto"}} media="(prefers-color-scheme: dark)"{{end}}>
+{{end}}<link rel="preload" href="{{asset "gantari.woff2"}}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{asset "app.css"}}">
-<link rel="manifest" href="/static/manifest.webmanifest">
+{{if ne .Theme "light"}}<link rel="stylesheet" href="{{asset "dark.css"}}"{{if eq .Theme "auto"}} media="(prefers-color-scheme: dark)"{{end}}>
+{{end}}<link rel="manifest" href="/static/manifest.webmanifest">
 <link rel="icon" href="/static/icon-192.png">
 <link rel="apple-touch-icon" href="/static/icon-180.png">
 <meta name="apple-mobile-web-app-title" content="Diary">
@@ -19,16 +20,18 @@
 {{if .User}}
 <nav class="dock" aria-label="Menu utama">
   <a href="/"{{if eq .Nav "day"}} aria-current="page"{{end}}>{{icon "book-open"}}Harian</a>
+  <a href="/dashboard"{{if eq .Nav "dashboard"}} aria-current="page"{{end}}>{{icon "chart-column"}}Dasbor</a>
+  <a href="/expenses"{{if eq .Nav "month"}} aria-current="page"{{end}}>{{icon "receipt"}}Pengeluaran</a>
+  <a href="/wallets"{{if eq .Nav "wallets"}} aria-current="page"{{end}}>{{icon "wallet"}}Dompet</a>
+  <a href="/settings"{{if eq .Nav "settings"}} aria-current="page"{{end}}>{{icon "user-round"}}Akun</a>
   <details class="create">
     <summary aria-label="Tambah catatan">{{icon "plus"}}</summary>
     <div>
       <a href="/?{{with .Date}}d={{.}}&amp;{{end}}add=journals">{{icon "notebook-pen"}}Tulis jurnal</a>
       <a href="/?{{with .Date}}d={{.}}&amp;{{end}}add=tasks">{{icon "list-checks"}}Tambah task</a>
-      <a href="/?{{with .Date}}d={{.}}&amp;{{end}}add=expenses">{{icon "wallet"}}Catat pengeluaran</a>
+      <a href="/?{{with .Date}}d={{.}}&amp;{{end}}add=expenses">{{icon "receipt"}}Catat pengeluaran</a>
     </div>
   </details>
-  <a href="/expenses"{{if eq .Nav "month"}} aria-current="page"{{end}}>{{icon "wallet"}}Pengeluaran</a>
-  <a href="/settings"{{if eq .Nav "settings"}} aria-current="page"{{end}}>{{icon "user-round"}}Akun</a>
 </nav>
 {{end}}
 <p id="toast" role="status" aria-live="polite" hidden></p>

@@ -17,8 +17,14 @@ import (
 //go:embed schema.sql
 var schemaV1 string
 
+//go:embed wallets.sql
+var schemaV2 string
+
+//go:embed push.sql
+var schemaV3 string
+
 // Tambahkan elemen baru untuk mengubah skema; jangan mengedit yang sudah rilis.
-var migrations = []string{schemaV1}
+var migrations = []string{schemaV1, schemaV2, schemaV3}
 
 var (
 	ErrNotFound      = errors.New("store: not found")

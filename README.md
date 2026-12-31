@@ -1,7 +1,9 @@
 # Diary Berdua
 
 Jurnal, task harian, dan pengeluaran untuk pasangan. Dua akun, catatan terpisah, saling bisa membaca.
-Go + SQLite + vanilla JS, satu binary, satu dependensi (`mattn/go-sqlite3`).
+Pengeluaran bisa diambil dari dompet (saldonya hanya terlihat oleh pemiliknya) dan diunduh sebagai laporan PDF.
+Dasbor merangkum satu bulan dalam grafik, sendiri atau berdua.
+Go + SQLite + vanilla JS, satu binary, dua dependensi (`mattn/go-sqlite3` dan `go-pdf/fpdf`).
 
 ## Jalankan lokal
 
@@ -19,76 +21,73 @@ go test -race ./...
 
 ## Deploy
 
-Build di laptop atau CI, bukan di VPS 1 GB: kompilasi SQLite memakan banyak RAM.
+Salin seluruh folder project ke VPS (misalnya ke `/srv/couple-diary`), lalu di folder itu:
+
+```sh
+cp .env.example .env      # sekali saja, isi SIGNUP_CODE dan BIND_IP
+docker compose up -d --build
+curl http://BIND_IP:7090/healthz      # ganti BIND_IP dengan nilainya; harus menjawab: ok
+```
+
+### Update
+
+Push dulu dari laptop. Di VPS, backup selagi versi lama masih jalan, baru perbarui:
+
+```sh
+cd /srv/couple-diary
+sh scripts/backup.sh
+docker tag couple-diary:latest couple-diary:sebelumnya
+git pull --ff-only
+docker compose up -d --build
+docker compose ps      # tunggu sampai healthy
+```
+
+`.env` tidak ikut git, jadi isinya di VPS tetap.
+
+Database naik versi otomatis saat aplikasi pertama kali jalan. Versi lama menolak membuka database yang sudah naik,
+jadi untuk kembali: restore backup tadi (lihat Operasional), `docker tag couple-diary:sebelumnya couple-diary:latest`,
+lalu `docker compose up -d --no-build`.
+
+### Kalau RAM tidak cukup
+
+Kalau build di VPS gagal dengan `signal: killed`, RAM-nya kurang. Build di laptop lalu kirim image-nya:
 
 ```sh
 docker build -t couple-diary:latest .
 docker save couple-diary:latest | gzip | ssh vps 'gunzip | docker load'
 ```
 
-Di VPS, buat satu folder (misalnya `/srv/couple-diary`), salin `compose.yml`, `scripts/`, dan `.env.example` ke sana, lalu:
+Setelah itu di VPS pakai `docker compose up -d --no-build`.
 
-```sh
-cp .env.example .env      # isi SIGNUP_CODE
-docker compose up -d --no-build
-curl http://127.0.0.1:7090/healthz      # harus menjawab: ok
-```
+### Sambungkan domain
 
-### Sambungkan ke reverse proxy
-
-Alurnya di VPS NAT:
+Provider NAT menyediakan reverse proxy (Caddy) yang mengurus HTTPS:
 
 ```
-browser -> IP publik:port publik -> (NAT provider) -> reverse proxy, HTTPS -> 127.0.0.1:7090
+browser -> https://dua.domain.com -> Caddy milik provider -> IP privat VPS:7090
 ```
 
-Port 7090 hanya terbuka di dalam VPS. Jangan di-forward di panel provider; yang di-forward adalah port HTTPS
-milik reverse proxy. Kalau 7090 bentrok, ganti `HOST_PORT` di `.env` dan sesuaikan alamat di proxy.
+1. `.env`: isi `BIND_IP` dengan IP privat VPS, yaitu angka pertama dari `hostname -I` (misalnya `10.x.x.x`).
+   Jangan `0.0.0.0`, karena app ikut terbuka lewat IPv6 publik.
+2. DNS: buat A record `dua.domain.com` ke IP publik VPS NAT.
+3. Panel provider, menu domain: arahkan `dua.domain.com` ke port internal `7090`, protokol HTTP.
+4. Buka `https://dua.domain.com`, tanpa port.
 
-Pilih sesuai proxy yang dipakai, ganti `dua.domain.com`, lalu reload.
-
-**nginx**, di dalam blok `server` yang sudah punya sertifikat untuk `dua.domain.com`:
-
-```nginx
-location / {
-    proxy_pass http://127.0.0.1:7090;
-    proxy_set_header Host $http_host;   # wajib untuk proteksi CSRF; $host membuang nomor port
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-}
-```
-
-**Caddy**, header `Host` dan `X-Forwarded-For` sudah diurus otomatis:
-
-```caddy
-dua.domain.com {
-    reverse_proxy 127.0.0.1:7090
-}
-```
-
-Kalau Caddy mendengarkan di port HTTPS selain 443, tulis juga port-nya: `dua.domain.com:PORT`.
-
-Contoh di atas untuk proxy yang terpasang langsung di VPS. Kalau proxy-nya berjalan di container, `127.0.0.1`
-menunjuk ke container itu sendiri: hubungkan keduanya ke satu network Docker dan arahkan ke `http://couple-diary:7090`.
-
-### Buka dari luar
-
-- Port publik 443 tersedia: `https://dua.domain.com`
-- Port publik lain: `https://dua.domain.com:PORT_PUBLIK`
-
-HTTPS wajib: cookie sesi memakai `Secure`, jadi login lewat `http://` tidak akan berhasil.
+Tidak perlu port forwarding tambahan. HTTPS wajib: cookie sesi memakai `Secure`, jadi login lewat
+`http://IP:PORT` tidak akan berhasil.
 
 ### Setelah kedua akun dibuat
 
-Kosongkan `SIGNUP_CODE` di `.env`, lalu `docker compose up -d --no-build` lagi. Pendaftaran tertutup.
+Kosongkan `SIGNUP_CODE` di `.env`, lalu `docker compose up -d` lagi. Pendaftaran tertutup.
 
 ### Kalau bermasalah
 
 | Gejala | Periksa |
 | --- | --- |
-| 502 dari proxy | `docker compose ps` dan `curl http://127.0.0.1:7090/healthz` di VPS |
-| 403 saat login atau menyimpan | Header `Host` tidak diteruskan utuh; di nginx pakai `$http_host` |
+| 502 dari Caddy | `BIND_IP` di `.env` harus IP privat VPS, port di panel harus 7090 (HTTP), dan `docker compose ps` harus sehat |
+| 403 saat login atau menyimpan | Proxy tidak meneruskan header `Host` asli |
 | Login berhasil tapi kembali ke halaman login | Situs dibuka lewat `http://`, bukan `https://` |
-| Tidak bisa dibuka dari luar sama sekali | Port forwarding di panel provider, DNS domain, dan firewall VPS |
+| Tidak bisa dibuka dari luar sama sekali | DNS domain dan pengaturan domain di panel provider |
 
 ## Operasional
 
@@ -108,13 +107,14 @@ Restore: hentikan app, ganti `diary.db` di volume dengan hasil backup yang sudah
 ```
 main.go                 konfigurasi, server, subcommand
 internal/store/         skema dan semua SQL; aturan akses ada di entries.go (Scope)
-internal/web/           handler, keamanan, template, aset statis
+internal/web/           handler, keamanan, laporan PDF, template, aset statis
 ```
 
 Aturan yang harus dijaga saat menambah fitur:
 
 - Membaca catatan selalu lewat `store.Mine` atau `store.Partner`. Jangan menerima id pasangan dari request.
 - `UPDATE` dan `DELETE` selalu menyertakan `user_id`.
+- Dompet dan saldonya hanya untuk pemiliknya. Pengeluaran pasangan tidak boleh membawa nama dompet.
 - Perubahan skema ditambahkan ke `migrations`, bukan mengedit `schema.sql`.
 
 ## PWA
@@ -122,6 +122,12 @@ Aturan yang harus dijaga saat menambah fitur:
 Android dan desktop menampilkan tombol "Pasang" otomatis; di iPhone lewat Safari, Bagikan, Tambah ke Layar Utama.
 Instalasi butuh HTTPS (localhost dikecualikan). Isi diary sengaja tidak disimpan offline, supaya tidak tertinggal di
 perangkat setelah logout. Yang di-cache hanya aset dan halaman "Tidak ada koneksi".
+
+### Pengingat harian
+
+Aktifkan per perangkat di Akun, Pengingat. Notifikasi dikirim pukul 20.00 menurut `APP_TZ` lewat Web Push, dan isinya
+teks tetap tanpa data diary. Di iPhone butuh iOS 16.4+ dan aplikasi harus sudah dipasang ke Layar Utama. Server perlu
+akses HTTPS keluar. Kunci pengirimnya dibuat otomatis dan tersimpan di database, jadi ikut ter-backup.
 
 ## Lisensi aset
 

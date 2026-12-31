@@ -1,0 +1,78 @@
+{{define "main"}}{{$d := .Data}}{{$who := ""}}{{if and $d.Partner (not $d.Both)}}{{$who = "&who=mine"}}{{end}}
+<header class="hero">
+  <div class="title month">
+    <a class="round" href="/dashboard?m={{$d.Prev}}{{$who}}" aria-label="Bulan sebelumnya">{{icon "chevron-left"}}</a>
+    <h1>{{$d.Heading}}</h1>
+    <a class="round" href="/dashboard?m={{$d.Next}}{{$who}}" aria-label="Bulan berikutnya">{{icon "chevron-right"}}</a>
+  </div>
+  {{if $d.Partner}}
+  <nav class="scope" aria-label="Catatan yang dihitung">
+    <a href="/dashboard?m={{$d.Month}}"{{if $d.Both}} aria-current="true"{{end}}>Berdua</a>
+    <a href="/dashboard?m={{$d.Month}}&who=mine"{{if not $d.Both}} aria-current="true"{{end}}>Punyaku</a>
+  </nav>
+  <small>{{if $d.Both}}Catatan privat tidak dihitung di sini.{{else}}Termasuk catatan privatmu.{{end}}</small>
+  {{end}}
+  <section class="tiles" aria-label="Ringkasan">
+    <div class="card wide"><h2>Pengeluaran</h2><strong>{{rupiah $d.Total}}</strong>{{with $d.TotalNote}}<small>{{.}}</small>{{end}}{{if $d.Average}}<small>Rata-rata {{rupiah $d.Average}} per hari</small>{{end}}</div>
+    <div class="card"><h2>Task selesai</h2><strong>{{$d.Done}}<small> dari {{$d.Tasks}}</small></strong></div>
+    <div class="card"><h2>Hari menulis jurnal</h2><strong>{{$d.Journaled}}<small> hari</small></strong></div>
+  </section>
+</header>
+<div class="columns charts">
+  <section class="card">
+    <header><h2>Laju pengeluaran</h2></header>
+    {{with $d.Pace}}{{template "chart" .}}{{else}}<p class="none">Belum ada pengeluaran bulan ini dan bulan lalu.</p>{{end}}
+  </section>
+  <section class="card">
+    <header><h2>Enam bulan terakhir</h2></header>
+    {{with $d.Trend}}{{template "chart" .}}{{else}}<p class="none">Belum ada pengeluaran.</p>{{end}}
+  </section>
+  <section class="card">
+    <header><h2>Per kategori</h2></header>
+    {{if $d.Categories}}
+    <ul>
+    {{range $d.Categories}}
+      <li class="row expense share"><span class="badge">{{icon .Icon}}</span><p>{{.Label}}{{with .Note}}<small>{{.}}</small>{{end}}</p><span class="money">{{rupiah .Amount}}</span><progress max="{{(index $d.Categories 0).Amount}}" value="{{.Amount}}" aria-hidden="true"></progress></li>
+    {{end}}
+    </ul>
+    {{else}}<p class="none">Belum ada pengeluaran bulan ini.</p>{{end}}
+  </section>
+  <section class="card">
+    <header><h2>Hari paling boros</h2></header>
+    {{with $d.Weekday}}<p class="none">Rata-rata per hari, tiga bulan terakhir.</p>{{template "chart" .}}{{else}}<p class="none">Muncul setelah ada catatan pengeluaran selama dua minggu.</p>{{end}}
+  </section>
+  <section class="card">
+    <header><h2>Jurnal</h2></header>
+    {{template "people" $d}}
+    <div class="calendar">
+      {{range $d.Blanks}}<span></span>{{end}}
+      {{range $d.Calendar}}<a href="/?d={{.Date}}" aria-label="{{.Label}}{{if .MineActive}}, kamu menulis{{end}}{{if .TheyActive}}, {{$d.Partner.Name}} menulis{{end}}"{{if or .MineActive .TheyActive}} class="on"{{end}}{{if .Today}} aria-current="date"{{end}}>{{.Number}}<span class="marks">{{if .MineActive}}<i></i>{{end}}{{if .TheyActive}}<i class="them"></i>{{end}}</span></a>{{end}}
+    </div>
+  </section>
+  <section class="card">
+    <header><h2>Task</h2></header>
+    {{range $d.People}}
+    <div class="taskbar"><p>{{.Name}}</p><strong>{{if .Tasks}}{{.Done}} dari {{.Tasks}}{{else}}Belum ada{{end}}</strong><progress class="{{.Class}}" max="{{or .Tasks 1}}" value="{{.Done}}" aria-label="Task selesai, {{.Name}}"></progress></div>
+    {{end}}
+  </section>
+</div>
+<div id="tip" hidden></div>
+{{end}}
+
+{{define "people"}}<ul class="legend">{{range .People}}<li><i class="{{.Class}}"></i>{{.Name}}, {{.Wrote}} hari</li>{{end}}</ul>{{end}}
+
+{{define "chart"}}
+{{with .Legend}}<ul class="legend">{{range .}}<li><i class="{{.Class}}"></i>{{.Name}}</li>{{end}}</ul>{{end}}
+<svg class="chart" viewBox="0 0 340 184" role="img" aria-label="{{.Label}}">
+  {{range .Ticks}}<line class="grid" x1="46" x2="332" y1="{{.Y}}" y2="{{.Y}}"/><text class="end" x="40" y="{{.Y}}" dy="3.5">{{.Text}}</text>{{end}}
+  {{range .Names}}<text class="middle" x="{{.X}}" y="177">{{.Text}}</text>{{end}}
+  {{range .Shapes}}<path class="{{.Class}}" d="{{.Path}}"/>{{end}}
+  {{range .Dots}}<circle class="dot {{.Class}}" cx="{{.X}}" cy="{{.Y}}" r="5"/>{{end}}
+  {{range .Values}}<text class="value {{.Class}}" x="{{.X}}" y="{{.Y}}">{{.Text}}</text>{{end}}
+  {{range .Hits}}<g class="hit" data-tip="{{.Tip}}"><line x1="{{.Mid}}" x2="{{.Mid}}" y1="16" y2="160"/><rect x="{{.X}}" y="0" width="{{.W}}" height="184"/></g>{{end}}
+</svg>
+<details class="numbers"><summary>Lihat angkanya{{icon "chevron-right"}}</summary>
+  <div><table><thead><tr>{{range .Head}}<th scope="col">{{.}}</th>{{end}}</tr></thead>
+  <tbody>{{range .Rows}}<tr>{{range $i, $c := .}}{{if $i}}<td>{{$c}}</td>{{else}}<th scope="row">{{$c}}</th>{{end}}{{end}}</tr>{{end}}</tbody></table></div>
+</details>
+{{end}}

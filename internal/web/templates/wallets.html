@@ -1,0 +1,62 @@
+{{define "main"}}{{$d := .Data}}
+<header class="hero">
+  <div class="title"><h1>Dompet</h1></div>
+  {{if $d.Wallets}}
+  <section class="card total">
+    <p>Total saldo <strong{{if lt $d.Total 0}} class="minus"{{end}}>{{rupiah $d.Total}}</strong></p>
+    <small>Hanya kamu yang bisa melihat dompet dan saldonya.</small>
+  </section>
+  {{end}}
+</header>
+<div class="narrow">
+{{with $d.Error}}<p class="notice error" role="alert">{{.}}</p>{{end}}
+{{with $d.Notice}}<p class="notice" role="status">{{.}}</p>{{end}}
+
+{{range $d.Wallets}}
+<section class="card wallet">
+  <header><span class="badge">{{icon "wallet"}}</span><h2>{{.Name}}</h2><strong class="money{{if lt .Balance 0}} minus{{end}}">{{rupiah .Balance}}</strong></header>
+  <details class="more"><summary aria-label="Opsi dompet {{.Name}}">{{icon "ellipsis"}}{{icon "x"}}</summary>
+    <div class="panel">
+      <form method="post" action="/wallets/{{.ID}}/name">
+        <label>Nama dompet<input name="name" value="{{.Name}}" maxlength="30" required autocomplete="off"></label>
+        <button class="soft">Simpan nama</button>
+      </form>
+      {{if .Income}}
+      <h3>Uang masuk</h3>
+      <ul>
+      {{range .Income}}
+        <li class="row expense"><p>{{or .Note "Uang masuk"}}<small>{{dayOf .Date}}</small></p><span class="money">{{rupiah .Amount}}</span>
+          <form method="post" action="/income/{{.ID}}/delete" data-confirm="Hapus uang masuk {{rupiah .Amount}}? Saldo dompet ikut berkurang.">
+            <button class="danger icon-only" aria-label="Hapus uang masuk {{rupiah .Amount}}">{{icon "trash-2"}}</button>
+          </form>
+        </li>
+      {{end}}
+      </ul>
+      {{end}}
+      <form method="post" action="/wallets/{{.ID}}/delete" data-confirm="Hapus dompet {{.Name}}? Catatan uang masuknya ikut terhapus. Pengeluarannya tetap ada, tanpa dompet.">
+        <button class="danger">{{icon "trash-2"}}Hapus dompet</button>
+      </form>
+    </div>
+  </details>
+  <small>Masuk {{rupiah .In}}, keluar {{rupiah .Out}}</small>
+  <details class="add"><summary>{{icon "plus"}}Tambah uang</summary>
+    <form method="post" action="/wallets/{{.ID}}/income">
+      <label class="amount">Nominal<span><b>Rp</b><input name="amount" inputmode="decimal" required autocomplete="off" data-first placeholder="100.000"></span></label>
+      <label>Keterangan<input name="note" maxlength="200" autocomplete="off" placeholder="Boleh kosong"></label>
+      <button>Tambah ke {{.Name}}</button>
+    </form>
+  </details>
+</section>
+{{end}}
+
+<section class="card">
+  <header><span class="badge">{{icon "plus"}}</span><h2>Dompet baru</h2></header>
+  {{if not $d.Wallets}}<p>Pisahkan uangmu, misalnya Tabungan dan Jajan. Saldonya berkurang otomatis saat kamu mencatat pengeluaran dari dompet itu.</p>{{end}}
+  <form method="post" action="/wallets">
+    <label>Nama dompet<input name="name" maxlength="30" required autocomplete="off" placeholder="Jajan"></label>
+    <label>Saldo awal<input name="amount" inputmode="decimal" autocomplete="off" placeholder="Boleh kosong"></label>
+    <button>Buat dompet</button>
+  </form>
+</section>
+</div>
+{{end}}

@@ -33,6 +33,27 @@
   {{end}}
 </section>
 
+<section class="card" data-push="{{$d.PushKey}}" hidden>
+  <header><span class="badge">{{icon "bell"}}</span><h2>Pengingat</h2></header>
+  <p data-push-text>Notifikasi setiap hari pukul 20.00 untuk mencatat pengeluaran.</p>
+  <div class="actions">
+    <button type="button" data-push-on hidden>Aktifkan di perangkat ini</button>
+    <button type="button" class="soft" data-push-test hidden>Kirim contoh</button>
+    <button type="button" class="danger" data-push-off hidden>Matikan</button>
+  </div>
+</section>
+
+<section class="card">
+  <header><span class="badge">{{icon "palette"}}</span><h2>Tema</h2></header>
+  <form method="post" action="/settings/theme" data-autosubmit>
+    <fieldset class="picks"><legend class="sr">Pilih tema</legend>
+      {{range $d.Themes}}<label><input type="radio" name="theme" value="{{.Key}}"{{if eq .Key $.Theme}} checked{{end}}><span>{{icon .Icon}}{{.Label}}</span></label>{{end}}
+    </fieldset>
+    <small>Berlaku untuk perangkat ini saja.</small>
+    <noscript><button class="soft">Simpan tema</button></noscript>
+  </form>
+</section>
+
 <section class="card list">
   <details><summary>{{icon "pencil"}}Ubah nama{{icon "chevron-right"}}</summary>
     <form method="post" action="/settings/name">

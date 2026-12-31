@@ -89,15 +89,27 @@
   </section>
 
   <section class="card" id="expenses">
-    <header><span class="badge">{{icon "wallet"}}</span><h3>Pengeluaran</h3>{{if $d.Mine.Expenses}}<strong class="money">{{rupiah $d.MySpent}}</strong>{{end}}</header>
+    <header><span class="badge">{{icon "receipt"}}</span><h3>Pengeluaran</h3>{{if $d.Mine.Expenses}}<strong class="money">{{rupiah $d.MySpent}}</strong>{{end}}</header>
     <ul>
     {{range $d.Mine.Expenses}}
       <li class="row expense">
         <span class="badge">{{icon (categoryIcon .Category)}}</span>
-        <p>{{or .Note (category .Category)}}{{if .Private}} {{template "private"}}{{end}}{{if .Note}}<small>{{category .Category}}</small>{{end}}</p>
+        <p>{{or .Note (category .Category)}}{{if .Private}} {{template "private"}}{{end}}{{with expenseMeta .}}<small>{{.}}</small>{{end}}</p>
         <span class="money">{{rupiah .Amount}}</span>
         <details class="more"><summary aria-label="Opsi pengeluaran {{rupiah .Amount}}">{{icon "ellipsis"}}{{icon "x"}}</summary>
-          <div class="panel">{{template "actions" (args "expenses" .ID .Private $d.Date)}}</div>
+          <div class="panel">
+            {{if $d.Wallets}}{{$current := .WalletID}}
+            <form method="post" action="/entries/expenses/{{.ID}}/wallet" data-region="expenses" class="pair">
+              <input type="hidden" name="d" value="{{$d.Date}}">
+              <label>Dompet<select name="wallet">
+                {{range $d.Wallets}}<option value="{{.ID}}"{{if eq .ID $current}} selected{{end}}>{{.Name}}</option>{{end}}
+                <option value="0"{{if not $current}} selected{{end}}>Tanpa dompet</option>
+              </select></label>
+              <button class="soft">Pindahkan</button>
+            </form>
+            {{end}}
+            {{template "actions" (args "expenses" .ID .Private $d.Date)}}
+          </div>
         </details>
       </li>
     {{end}}
@@ -109,6 +121,12 @@
         <fieldset class="picks"><legend>Kategori</legend>
           {{range $i, $c := $d.Categories}}<label><input type="radio" name="category" value="{{$c.Key}}"{{if eq $i 0}} checked{{end}}><span>{{icon $c.Icon}}{{$c.Label}}</span></label>{{end}}
         </fieldset>
+        {{if $d.Wallets}}
+        <fieldset class="picks"><legend>Dari dompet</legend>
+          {{range $d.Wallets}}<label><input type="radio" name="wallet" value="{{.ID}}"{{if eq .ID $d.Wallet}} checked{{end}}><span>{{icon "wallet"}}{{.Name}}<small{{if lt .Balance 0}} class="minus"{{end}}>{{rupiah .Balance}}</small></span></label>{{end}}
+          <label><input type="radio" name="wallet" value="0"{{if not $d.Wallet}} checked{{end}}><span>Tanpa dompet</span></label>
+        </fieldset>
+        {{else}}<small>Mau tahu uangnya keluar dari mana? <a href="/wallets">Buat dompet</a></small>{{end}}
         <label>Keterangan<input name="note" maxlength="200" autocomplete="off" placeholder="Boleh kosong"></label>
         <div class="actions">{{template "switch"}}<button>Catat pengeluaran</button></div>
       </form>
@@ -134,10 +152,10 @@
     </ul>
   </section>
   <section class="card">
-    <header><span class="badge">{{icon "wallet"}}</span><h3>Pengeluaran</h3>{{if $d.Theirs.Expenses}}<strong class="money">{{rupiah $d.TheySpent}}</strong>{{end}}</header>
+    <header><span class="badge">{{icon "receipt"}}</span><h3>Pengeluaran</h3>{{if $d.Theirs.Expenses}}<strong class="money">{{rupiah $d.TheySpent}}</strong>{{end}}</header>
     <ul>
     {{range $d.Theirs.Expenses}}
-      <li class="row expense"><span class="badge">{{icon (categoryIcon .Category)}}</span><p>{{or .Note (category .Category)}}{{if .Note}}<small>{{category .Category}}</small>{{end}}</p><span class="money">{{rupiah .Amount}}</span></li>
+      <li class="row expense"><span class="badge">{{icon (categoryIcon .Category)}}</span><p>{{or .Note (category .Category)}}{{with expenseMeta .}}<small>{{.}}</small>{{end}}</p><span class="money">{{rupiah .Amount}}</span></li>
     {{else}}<li class="none">Belum ada pengeluaran.</li>{{end}}
     </ul>
   </section>
