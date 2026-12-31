@@ -2,6 +2,7 @@
 
 Jurnal, task harian, dan pengeluaran untuk pasangan. Dua akun, catatan terpisah, saling bisa membaca.
 Pengeluaran bisa diambil dari dompet (saldonya hanya terlihat oleh pemiliknya) dan diunduh sebagai laporan PDF.
+Ada juga anggaran per kategori, pengeluaran rutin, target tabungan bersama, dan patungan (siapa nalangin siapa).
 Dasbor merangkum satu bulan dalam grafik, sendiri atau berdua.
 Go + SQLite + vanilla JS, satu binary, dua dependensi (`mattn/go-sqlite3` dan `go-pdf/fpdf`).
 
@@ -115,6 +116,9 @@ Aturan yang harus dijaga saat menambah fitur:
 - Membaca catatan selalu lewat `store.Mine` atau `store.Partner`. Jangan menerima id pasangan dari request.
 - `UPDATE` dan `DELETE` selalu menyertakan `user_id`.
 - Dompet dan saldonya hanya untuk pemiliknya. Pengeluaran pasangan tidak boleh membawa nama dompet.
+- Yang mengubah saldo dompet harus masuk ke view `wallet_moves`; saldo selalu dihitung dari sana, tidak disimpan.
+- Anggaran dan jadwal rutin hanya untuk pemiliknya. Target dan patungan terlihat berdua, tanpa nama dompet pasangan.
+- Hutang patungan menunjuk orangnya (`split_with`), jadi tidak terbawa ke pasangan lain. Catatan privat tidak bisa dibagi.
 - Perubahan skema ditambahkan ke `migrations`, bukan mengedit `schema.sql`.
 
 ## PWA
@@ -128,6 +132,11 @@ perangkat setelah logout. Yang di-cache hanya aset dan halaman "Tidak ada koneks
 Aktifkan per perangkat di Akun, Pengingat. Notifikasi dikirim pukul 20.00 menurut `APP_TZ` lewat Web Push, dan isinya
 teks tetap tanpa data diary. Di iPhone butuh iOS 16.4+ dan aplikasi harus sudah dipasang ke Layar Utama. Server perlu
 akses HTTPS keluar. Kunci pengirimnya dibuat otomatis dan tersimpan di database, jadi ikut ter-backup.
+
+### Pengeluaran rutin
+
+Dicatat otomatis oleh server pada tanggalnya menurut `APP_TZ`. Kalau server mati saat jatuh tempo, semuanya dicatat
+dengan tanggal aslinya begitu server hidup lagi, tanpa dobel.
 
 ## Lisensi aset
 

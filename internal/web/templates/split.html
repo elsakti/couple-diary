@@ -1,0 +1,67 @@
+{{define "main"}}{{$d := .Data}}
+<header class="hero">
+  {{template "expense-tabs" .}}
+  <div class="title"><h1>Patungan</h1></div>
+  {{with $d.Partner}}
+  <section class="card total">
+    {{if gt $d.Balance 0}}<p>{{.Name}} berhutang ke kamu <strong>{{rupiah $d.Balance}}</strong></p>
+    {{else if lt $d.Balance 0}}<p>Kamu berhutang ke {{.Name}} <strong>{{rupiah (abs $d.Balance)}}</strong></p>
+    {{else}}<p>Tidak ada hutang <strong>{{if $d.Items}}Lunas{{else}}Rp0{{end}}</strong></p>{{end}}
+    {{if $d.Balance}}
+    <details class="add still"><summary>{{icon "check"}}Catat pelunasan</summary>
+      <form method="post" action="/settlements" data-region="page">
+        {{template "amount" (abs $d.Balance)}}
+        {{if $d.Wallets}}<label>{{if gt $d.Balance 0}}Masuk ke dompetmu{{else}}Dibayar dari dompetmu{{end}}<select name="wallet">
+          {{template "wallet-options" $d.Wallets}}<option value="0">Tanpa dompet</option>
+        </select></label>{{end}}
+        <button>{{if gt $d.Balance 0}}Sudah dibayar {{.Name}}{{else}}Sudah kubayar{{end}}</button>
+      </form>
+    </details>
+    {{end}}
+  </section>
+  {{end}}
+</header>
+<div class="narrow">
+{{if not $d.Partner}}{{template "invite-card"}}{{else}}
+<section class="card">
+  <header><span class="badge">{{icon "handshake"}}</span><h2>Riwayat</h2></header>
+  {{if $d.Items}}
+  <ul>
+  {{range $d.Items}}
+    <li class="row expense">
+      <span class="badge">{{if .Settled}}{{icon "check"}}{{else}}{{icon (categoryIcon .Category)}}{{end}}</span>
+      {{if .Settled}}
+      <p>Pelunasan<small>{{dayOf .Date}}, {{if .Mine}}kamu ke {{$d.Partner.Name}}{{else}}{{$d.Partner.Name}} ke kamu{{end}}{{with .Wallet}}, {{.}}{{end}}</small></p>
+      {{else}}
+      <p>{{or .Note (category .Category)}}<small><a href="/?d={{.Date}}">{{dayOf .Date}}</a>, {{if .Mine}}kamu{{else}}{{$d.Partner.Name}}{{end}} bayar {{rupiah .Amount}}</small></p>
+      {{end}}
+      <span class="money">{{signed .Effect}}</span>
+      {{if and .Settled (or .Editable $d.Wallets)}}
+      <details class="more"><summary aria-label="Opsi pelunasan {{rupiah .Amount}}">{{icon "ellipsis"}}{{icon "x"}}</summary>
+        <div class="panel">
+          {{if $d.Wallets}}{{$current := .WalletID}}
+          <form method="post" action="/settlements/{{.ID}}/wallet" data-region="page">
+            <label>{{if .Mine}}Dibayar dari dompetmu{{else}}Masuk ke dompetmu{{end}}<select name="wallet">
+              {{range $d.Wallets}}<option value="{{.ID}}"{{if eq .ID $current}} selected{{end}}>{{.Name}}</option>{{end}}
+              <option value="0"{{if not $current}} selected{{end}}>Tanpa dompet</option>
+            </select></label>
+            <button class="soft">Simpan dompet</button>
+          </form>{{end}}
+          {{if .Editable}}
+          <form method="post" action="/settlements/{{.ID}}/delete" data-region="page" data-confirm="Hapus pelunasan {{rupiah .Amount}}? Hutangnya muncul lagi.">
+            <button class="danger">{{icon "trash-2"}}Hapus pelunasan</button>
+          </form>{{end}}
+        </div>
+      </details>
+      {{end}}
+    </li>
+  {{end}}
+  </ul>
+  <small>Plus menambah piutangmu ke {{$d.Partner.Name}}, minus menguranginya.</small>
+  {{else}}
+  <p>Nyalakan <strong>Bagi dua</strong> saat mencatat pengeluaran yang kamu talangi. Separuhnya dihitung di sini sebagai hutang {{$d.Partner.Name}}, dan sebaliknya.</p>
+  {{end}}
+</section>
+{{end}}
+</div>
+{{end}}

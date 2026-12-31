@@ -59,6 +59,12 @@ func expenseMeta(e store.Expense) string {
 	if e.Wallet != "" {
 		parts = append(parts, e.Wallet)
 	}
+	if e.Split {
+		parts = append(parts, "Dibagi dua")
+	}
+	if e.Routine {
+		parts = append(parts, "Rutin")
+	}
 	return strings.Join(parts, ", ")
 }
 
@@ -89,6 +95,22 @@ func validCategory(key string) bool {
 		}
 	}
 	return false
+}
+
+// digits menulis nominal untuk isian form, tanpa "Rp". Nol menjadi kosong.
+func digits(n int64) string {
+	if n == 0 {
+		return ""
+	}
+	return strings.TrimPrefix(rupiah(n), "Rp")
+}
+
+// signed menampilkan arah uangnya, juga saat bertambah.
+func signed(n int64) string {
+	if n > 0 {
+		return "+" + rupiah(n)
+	}
+	return rupiah(n)
 }
 
 func rupiah(n int64) string {

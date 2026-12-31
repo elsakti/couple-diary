@@ -1,5 +1,6 @@
 {{define "main"}}{{$d := .Data}}
 <header class="hero">
+  {{template "expense-tabs" .}}
   <div class="title month">
     <a class="round" href="/expenses?m={{$d.Prev}}" aria-label="Bulan sebelumnya">{{icon "chevron-left"}}</a>
     <h1>{{$d.Heading}}</h1>
@@ -13,8 +14,8 @@
     {{else}}
     <p>Total bulan ini <strong>{{rupiah $d.Mine.Total}}</strong></p>
     {{end}}
-    <details class="add report"><summary>{{icon "download"}}Unduh laporan PDF</summary>
-      <form action="/report.pdf" method="get">
+    <details class="add still"><summary>{{icon "download"}}Unduh laporan PDF</summary>
+      <form action="/report.pdf" method="get" data-download>
         <div class="halves">
           <label>Dari<input type="date" name="from" value="{{$d.From}}" required></label>
           <label>Sampai<input type="date" name="to" value="{{$d.To}}" required></label>
@@ -35,6 +36,19 @@
 <div class="columns">
   <div class="column mine">
     {{if $d.Partner}}<h2 class="who"><span class="avatar me">{{initial .User.Name}}</span>{{.User.Name}}</h2>{{end}}
+    <section class="card">
+      <header><span class="badge">{{icon "gauge"}}</span><h3>Anggaran</h3></header>
+      {{if $d.Budgets}}<ul>{{range $d.Budgets}}{{template "budget" .}}{{end}}</ul>
+      {{else}}<p class="none">Beri batas per kategori, lalu lihat sisanya sebelum kebablasan. Hanya kamu yang melihatnya.</p>{{end}}
+      <details class="add still"><summary>{{icon "pencil"}}{{if $d.Budgets}}Ubah anggaran{{else}}Atur anggaran{{end}}</summary>
+        <form method="post" action="/budgets" data-region="page">
+          <input type="hidden" name="m" value="{{$d.Month}}">
+          <small>Batas per bulan, berlaku untuk semua bulan. Kosongkan yang tidak perlu dibatasi.</small>
+          <div class="halves">{{range $d.Limits}}<label>{{.Label}}<input name="{{.Key}}" value="{{digits .Limit}}" inputmode="decimal" autocomplete="off" placeholder="Tanpa batas"></label>{{end}}</div>
+          <button>Simpan anggaran</button>
+        </form>
+      </details>
+    </section>
     {{template "ledger" $d.Mine}}
   </div>
   {{if $d.Partner}}
@@ -73,7 +87,7 @@
   <header><h3>Rincian</h3></header>
   <ul>
   {{range .Items}}
-    <li class="row expense"><span class="badge">{{icon (categoryIcon .Category)}}</span><p>{{or .Note (category .Category)}}{{if .Private}} <span class="private">{{icon "lock"}}Privat</span>{{end}}<small><a href="/?d={{.Date}}">{{dayOf .Date}}</a>{{with expenseMeta .}}, {{.}}{{end}}</small></p><span class="money">{{rupiah .Amount}}</span></li>
+    <li class="row expense"><span class="badge">{{icon (categoryIcon .Category)}}</span><p>{{or .Note (category .Category)}}{{if .Private}} {{template "private"}}{{end}}<small><a href="/?d={{.Date}}">{{dayOf .Date}}</a>{{with expenseMeta .}}, {{.}}{{end}}</small></p><span class="money">{{rupiah .Amount}}</span></li>
   {{end}}
   </ul>
 </section>

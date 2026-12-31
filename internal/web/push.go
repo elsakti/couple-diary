@@ -186,11 +186,16 @@ func (p *pusher) remind(ctx context.Context, now time.Time) error {
 	return nil
 }
 
-// RunReminders berjalan sampai ctx selesai.
-func (s *Server) RunReminders(ctx context.Context) {
+// RunSchedule mengirim pengingat dan mencatat pengeluaran rutin sampai ctx selesai.
+func (s *Server) RunSchedule(ctx context.Context) {
 	tick := time.NewTicker(20 * time.Second)
 	defer tick.Stop()
 	for {
+		if n, err := s.store.PostRecurring(ctx, s.today()); err != nil && ctx.Err() == nil {
+			slog.Error("pengeluaran rutin", "err", err)
+		} else if n > 0 {
+			slog.Info("pengeluaran rutin", "dicatat", n)
+		}
 		if err := s.push.remind(ctx, time.Now().In(s.cfg.Location)); err != nil && ctx.Err() == nil {
 			slog.Error("pengingat harian", "err", err)
 		}

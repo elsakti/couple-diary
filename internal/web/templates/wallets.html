@@ -1,5 +1,6 @@
 {{define "main"}}{{$d := .Data}}
 <header class="hero">
+  {{template "wallet-tabs" .}}
   <div class="title"><h1>Dompet</h1></div>
   {{if $d.Wallets}}
   <section class="card total">
@@ -21,24 +22,26 @@
         <label>Nama dompet<input name="name" value="{{.Name}}" maxlength="30" required autocomplete="off"></label>
         <button class="soft">Simpan nama</button>
       </form>
-      {{if .Income}}
-      <h3>Uang masuk</h3>
+      {{if .Moves}}
+      <h3>Riwayat saldo</h3>
       <ul>
-      {{range .Income}}
-        <li class="row expense"><p>{{or .Note "Uang masuk"}}<small>{{dayOf .Date}}</small></p><span class="money">{{rupiah .Amount}}</span>
-          <form method="post" action="/income/{{.ID}}/delete" data-confirm="Hapus uang masuk {{rupiah .Amount}}? Saldo dompet ikut berkurang.">
-            <button class="danger icon-only" aria-label="Hapus uang masuk {{rupiah .Amount}}">{{icon "trash-2"}}</button>
-          </form>
+      {{range .Moves}}
+        <li class="row expense"><p>{{or .Title "Uang masuk"}}<small>{{dayOf .Date}}</small></p><span class="money">{{signed .Amount}}</span>
+          {{if eq .Kind "settlement"}}<a class="chip" href="/split">Lihat</a>
+          {{else}}<form method="post" action="/{{if eq .Kind "income"}}income{{else}}{{.Kind}}s{{end}}/{{.ID}}/delete" data-confirm="{{if eq .Kind "transfer"}}Batalkan pindahan {{rupiah (abs .Amount)}}? Saldo kedua dompet kembali seperti semula.{{else}}Hapus {{rupiah (abs .Amount)}} ini? Saldo dompet ikut berubah.{{end}}">
+            <input type="hidden" name="from" value="wallets">
+            <button class="danger icon-only" aria-label="Hapus {{or .Title "uang masuk"}} {{rupiah (abs .Amount)}}">{{icon "trash-2"}}</button>
+          </form>{{end}}
         </li>
       {{end}}
       </ul>
       {{end}}
-      <form method="post" action="/wallets/{{.ID}}/delete" data-confirm="Hapus dompet {{.Name}}? Catatan uang masuknya ikut terhapus. Pengeluarannya tetap ada, tanpa dompet.">
+      <form method="post" action="/wallets/{{.ID}}/delete" data-confirm="Hapus dompet {{.Name}}? Catatan uang masuknya ikut terhapus. Pengeluaran dan pindahannya tetap ada, tanpa dompet.">
         <button class="danger">{{icon "trash-2"}}Hapus dompet</button>
       </form>
     </div>
   </details>
-  <small>Masuk {{rupiah .In}}, keluar {{rupiah .Out}}</small>
+  <small>Masuk {{rupiah .In}}, keluar {{rupiah .Out}}{{if .Moved}}, pindahan <span class="nowrap">{{signed .Moved}}</span>{{end}}</small>
   <details class="add"><summary>{{icon "plus"}}Tambah uang</summary>
     <form method="post" action="/wallets/{{.ID}}/income">
       <label class="amount">Nominal<span><b>Rp</b><input name="amount" inputmode="decimal" required autocomplete="off" data-first placeholder="100.000"></span></label>
@@ -46,6 +49,19 @@
       <button>Tambah ke {{.Name}}</button>
     </form>
   </details>
+</section>
+{{end}}
+
+{{if gt (len $d.Wallets) 1}}
+<section class="card">
+  <header><span class="badge">{{icon "arrow-left-right"}}</span><h2>Pindah saldo</h2></header>
+  <form method="post" action="/transfers">
+    <label>Dari<select name="from">{{template "wallet-options" $d.Wallets}}</select></label>
+    <label>Ke<select name="to">{{range $i, $w := $d.Wallets}}<option value="{{.ID}}"{{if eq $i 1}} selected{{end}}>{{.Name}} ({{rupiah .Balance}})</option>{{end}}</select></label>
+    {{template "amount" 0}}
+    <button>Pindahkan</button>
+    <small>Tidak dihitung sebagai pengeluaran.</small>
+  </form>
 </section>
 {{end}}
 

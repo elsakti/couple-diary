@@ -1,0 +1,50 @@
+{{define "main"}}{{$d := .Data}}
+<header class="hero">
+  {{template "expense-tabs" .}}
+  <div class="title"><h1>Pengeluaran rutin</h1></div>
+  {{if $d.Items}}<section class="card total"><p>Total rutin per bulan <strong>{{rupiah $d.Total}}</strong></p></section>{{end}}
+</header>
+<div class="narrow">
+{{if $d.Items}}
+<section class="card">
+  <ul>
+  {{range $d.Items}}
+    <li class="row expense">
+      <span class="badge">{{icon (categoryIcon .Category)}}</span>
+      <p>{{.Note}}{{if .Private}} {{template "private"}}{{end}}<small>Tiap tanggal {{.Day}}, berikutnya {{dayOf .Date}}{{with .Wallet}}, {{.}}{{end}}{{if .Split}}, Dibagi dua{{end}}</small></p>
+      <span class="money">{{rupiah .Amount}}</span>
+      <details class="more"><summary aria-label="Opsi {{.Note}}">{{icon "ellipsis"}}{{icon "x"}}</summary>
+        <div class="panel">
+          <form method="post" action="/recurring/{{.ID}}" data-region="page">
+            {{template "amount" .Amount}}
+            <label>Keterangan<input name="note" value="{{.Note}}" maxlength="200" required autocomplete="off"></label>
+            <label>Tanggal tiap bulan<input type="number" name="day" value="{{.Day}}" min="1" max="31" required inputmode="numeric"></label>
+            {{template "expense-fields" (fields .Expense $d.Wallets)}}
+            <div class="switches">{{template "switch" .Private}}{{if $d.Partner}}{{template "split-switch" .Split}}{{end}}</div>
+            <button class="soft">Simpan perubahan</button>
+          </form>
+          <form method="post" action="/recurring/{{.ID}}/delete" data-region="page" data-confirm="Hentikan {{.Note}}? Pengeluaran yang sudah tercatat tetap ada.">
+            <button class="danger">{{icon "trash-2"}}Hentikan</button>
+          </form>
+        </div>
+      </details>
+    </li>
+  {{end}}
+  </ul>
+</section>
+{{end}}
+<section class="card">
+  <header><span class="badge">{{icon "repeat"}}</span><h2>Rutin baru</h2></header>
+  {{if not $d.Items}}<p>Kos, listrik, atau langganan tercatat sendiri tiap bulan, dan memotong dompet yang kamu pilih.</p>{{end}}
+  <form method="post" action="/recurring" data-region="page">
+    {{template "amount" 0}}
+    <label>Keterangan<input name="note" maxlength="200" required autocomplete="off" placeholder="Kos"></label>
+    <label>Tanggal tiap bulan<input type="number" name="day" value="{{$d.Day}}" min="1" max="31" required inputmode="numeric"></label>
+    {{template "expense-fields" (fields $d.Blank $d.Wallets)}}
+    <div class="switches">{{template "switch" false}}{{if $d.Partner}}{{template "split-switch" false}}{{end}}</div>
+    <button>Buat pengeluaran rutin</button>
+    <small>Kalau tanggalnya hari ini, langsung tercatat. Tanggal 29 sampai 31 memakai hari terakhir di bulan yang lebih pendek.</small>
+  </form>
+</section>
+</div>
+{{end}}

@@ -72,6 +72,12 @@ async function saveRegion(form) {
   try {
     const doc = await send(form);
     if (draft) storage.remove(draftKey(draft));
+    // Pengeluaran yang tanggalnya diganti tidak ada lagi di halaman ini, jadi ikut pindah ke sana.
+    const { d, date } = form.elements;
+    if (d && date && d.value !== date.value) {
+      location.assign(`/?d=${date.value}`);
+      return;
+    }
     swap(doc, region);
     swap(doc, 'week');
     restoreDraft();
@@ -85,6 +91,59 @@ async function saveRegion(form) {
     button.disabled = false;
     toast(err.message);
   }
+}
+
+// PDF tidak pernah dibuka sebagai halaman: di aplikasi terpasang pratinjaunya tidak punya tombol
+// kembali. iOS terpasang tidak bisa mengunduh langsung, jadi berkasnya lewat lembar Bagikan.
+let unsaved; // { url, file } yang sudah dibuat tetapi belum sempat dibagikan
+async function download(form) {
+  const button = form.querySelector('button');
+  const url = `${form.action}?${new URLSearchParams(new FormData(form))}`;
+  button.disabled = true;
+  try {
+    const file = unsaved?.url === url ? unsaved.file : await fetchFile(url);
+    unsaved = null;
+    if (isIOS && navigator.standalone) {
+      if (!navigator.canShare?.({ files: [file] })) throw new Error('iPhone ini belum bisa menyimpan dari aplikasi. Unduh lewat Safari.');
+      try {
+        await navigator.share({ files: [file] });
+      } catch (err) {
+        if (err.name === 'AbortError') return; // lembar Bagikan ditutup
+        // iOS hanya mengizinkan tepat setelah ketukan; laporan yang lama dibuat perlu ketukan kedua.
+        unsaved = { url, file };
+        throw new Error('Laporan sudah siap. Ketuk Unduh PDF sekali lagi untuk menyimpan.');
+      }
+      return;
+    }
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(file);
+    link.download = file.name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    toast('Laporan diunduh. Cek folder unduhan.');
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function fetchFile(url) {
+  let res;
+  let data;
+  try {
+    res = await fetch(url, { headers: { 'X-Requested-With': 'fetch' } });
+    data = await res.blob();
+  } catch {
+    throw new Error('Tidak ada koneksi. Coba lagi.');
+  }
+  if (res.redirected) {
+    location.assign('/login');
+    throw new Error('Sesi habis. Masuk lagi untuk melanjutkan.');
+  }
+  if (!res.ok) throw new Error((await data.text()).trim());
+  const name = res.headers.get('Content-Disposition')?.match(/filename="(.+)"/)?.[1] ?? 'laporan.pdf';
+  return new File([data], name, { type: 'application/pdf' });
 }
 
 function updateProgress() {
@@ -103,6 +162,10 @@ document.addEventListener('submit', (event) => {
     return;
   }
   if ('logout' in form.dataset) storage.clearDrafts();
+  if ('download' in form.dataset) {
+    event.preventDefault();
+    download(form);
+  }
   if (form.dataset.region) {
     event.preventDefault();
     saveRegion(form);

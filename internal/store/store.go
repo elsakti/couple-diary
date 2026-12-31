@@ -23,8 +23,11 @@ var schemaV2 string
 //go:embed push.sql
 var schemaV3 string
 
+//go:embed plans.sql
+var schemaV4 string
+
 // Tambahkan elemen baru untuk mengubah skema; jangan mengedit yang sudah rilis.
-var migrations = []string{schemaV1, schemaV2, schemaV3}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4}
 
 var (
 	ErrNotFound      = errors.New("store: not found")

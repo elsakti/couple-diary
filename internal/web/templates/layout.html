@@ -16,7 +16,7 @@
 <script src="{{asset "app.js"}}" defer></script>
 </head>
 <body{{with .User}} data-user="{{.ID}}"{{end}}>
-<main>{{template "main" .}}</main>
+<main id="page">{{template "main" .}}</main>
 {{if .User}}
 <nav class="dock" aria-label="Menu utama">
   <a href="/"{{if eq .Nav "day"}} aria-current="page"{{end}}>{{icon "book-open"}}Harian</a>
@@ -45,6 +45,41 @@
   <input type="radio" name="tab" id="tab-theirs"><label for="tab-theirs"><span class="avatar">{{initial .Data.Partner.Name}}</span>{{.Data.Partner.Name}}</label>
 </fieldset>
 {{end}}
+
+{{define "expense-tabs"}}
+<nav class="scope" aria-label="Bagian pengeluaran">
+  <a href="/expenses"{{if eq .Tab "month"}} aria-current="page"{{end}}>Bulanan</a>
+  <a href="/recurring"{{if eq .Tab "recurring"}} aria-current="page"{{end}}>Rutin</a>
+  {{if .Data.Partner}}<a href="/split"{{if eq .Tab "split"}} aria-current="page"{{end}}>Patungan</a>{{end}}
+</nav>
+{{end}}
+
+{{define "wallet-tabs"}}
+<nav class="scope" aria-label="Bagian dompet">
+  <a href="/wallets"{{if eq .Tab "wallets"}} aria-current="page"{{end}}>Dompet</a>
+  <a href="/goals"{{if eq .Tab "goals"}} aria-current="page"{{end}}>Target</a>
+</nav>
+{{end}}
+
+{{define "amount"}}<label class="amount">Nominal<span><b>Rp</b><input name="amount" inputmode="decimal" required autocomplete="off" data-first{{if .}} value="{{digits .}}"{{else}} placeholder="25.000"{{end}}></span></label>{{end}}
+
+{{define "expense-fields"}}{{$e := .Expense}}
+<label>Kategori<select name="category">{{range .Categories}}<option value="{{.Key}}"{{if eq .Key $e.Category}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+{{if .Wallets}}<label>Dompet<select name="wallet">
+  {{range .Wallets}}<option value="{{.ID}}"{{if eq .ID $e.WalletID}} selected{{end}}>{{.Name}}</option>{{end}}
+  <option value="0"{{if not $e.WalletID}} selected{{end}}>Tanpa dompet</option>
+</select></label>{{end}}
+{{end}}
+
+{{define "wallet-options"}}{{range .}}<option value="{{.ID}}">{{.Name}} ({{rupiah .Balance}})</option>{{end}}{{end}}
+
+{{define "private"}}<span class="private">{{icon "lock"}}Privat</span>{{end}}
+
+{{define "switch"}}<label class="switch"><input type="checkbox" name="private" value="1"{{if .}} checked{{end}}>Privat</label>{{end}}
+
+{{define "split-switch"}}<label class="switch"><input type="checkbox" name="split" value="1"{{if .}} checked{{end}}>Bagi dua</label>{{end}}
+
+{{define "budget"}}<li class="row expense share"><span class="badge">{{icon .Icon}}</span><p>{{.Label}}<small{{if eq .Class "over"}} class="minus"{{end}}>{{.Note}}</small></p><span class="money">{{rupiah .Spent}}<small> / {{rupiah .Limit}}</small></span><progress class="{{.Class}}" max="{{.Limit}}" value="{{.Spent}}" aria-label="Anggaran {{.Label}} terpakai"></progress></li>{{end}}
 
 {{define "invite-card"}}
 <section class="card invite">

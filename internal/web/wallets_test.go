@@ -55,7 +55,9 @@ func TestWalletBalance(t *testing.T) {
 	must("/entries/expenses", expense("30.000", jajan.ID, "1"))
 	want("setelah belanja", 70_000, 0)
 	must(fmt.Sprintf("/wallets/%d/income", tabungan.ID), url.Values{"amount": {"50.000"}})
-	must("/entries/expenses/1/wallet", url.Values{"d": {testDate}, "wallet": {fmt.Sprint(tabungan.ID)}})
+	moved := expense("30.000", tabungan.ID, "")
+	moved.Set("date", testDate)
+	must("/entries/expenses/1", moved)
 	want("setelah dipindah", 100_000, 20_000)
 	must("/income/2/delete", nil)
 	want("saldo boleh minus", 100_000, -30_000)
@@ -88,7 +90,7 @@ func TestWalletIsolation(t *testing.T) {
 	}
 	for path, form := range map[string]url.Values{
 		"/entries/expenses":                     expense("5.000", w.ID, ""),
-		"/entries/expenses/1/wallet":            {"d": {testDate}, "wallet": {"0"}},
+		"/entries/expenses/1":                   {"date": {testDate}, "amount": {"1"}, "category": {"makan"}},
 		fmt.Sprintf("/wallets/%d/name", w.ID):   {"name": {"diubah"}},
 		fmt.Sprintf("/wallets/%d/income", w.ID): {"amount": {"1.000"}},
 		fmt.Sprintf("/wallets/%d/delete", w.ID): nil,
@@ -130,6 +132,9 @@ func TestReport(t *testing.T) {
 		if status, _ := ana.do("GET", "/report.pdf?"+q, nil); status != 422 {
 			t.Errorf("rentang %q: status %d, harusnya 422", q, status)
 		}
+	}
+	if status, body := ana.do("GET", "/report.pdf?from=2026-12-31&to=2026-12-01", nil, "X-Requested-With", "fetch"); status != 422 || strings.Contains(body, "<") {
+		t.Errorf("rentang salah lewat fetch: %d %q", status, body)
 	}
 	if status, _ := (&client{app: a}).do("GET", "/report.pdf?from=2026-12-01&to=2026-12-31", nil); status != 303 {
 		t.Errorf("laporan tanpa login: status %d", status)

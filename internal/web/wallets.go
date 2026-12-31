@@ -27,7 +27,7 @@ type walletsData struct {
 func (s *Server) wallets(w http.ResponseWriter, r *http.Request, u store.User) {
 	notices := map[string]string{
 		"add": "Dompet dibuat.", "name": "Nama dompet disimpan.", "delete": "Dompet dihapus. Pengeluarannya tetap tercatat.",
-		"income": "Uang masuk dicatat.", "income-delete": "Uang masuk dihapus.",
+		"income": "Uang masuk dicatat.", "transfer": "Saldo dipindahkan.", "undo": "Catatan dihapus. Saldonya sudah disesuaikan.",
 	}
 	s.renderWallets(w, r, http.StatusOK, u, walletsData{Notice: notices[r.URL.Query().Get("ok")]})
 }
@@ -38,20 +38,20 @@ func (s *Server) renderWallets(w http.ResponseWriter, r *http.Request, status in
 		s.fail(w, r, err)
 		return
 	}
-	income, err := s.store.Income(r.Context(), u.ID)
+	moves, err := s.store.Moves(r.Context(), u.ID)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	for i := range d.Wallets {
 		d.Total += d.Wallets[i].Balance
-		for _, in := range income {
-			if in.WalletID == d.Wallets[i].ID {
-				d.Wallets[i].Income = append(d.Wallets[i].Income, in)
+		for _, m := range moves {
+			if m.WalletID == d.Wallets[i].ID {
+				d.Wallets[i].Moves = append(d.Wallets[i].Moves, m)
 			}
 		}
 	}
-	s.render(w, r, status, "wallets", view{Title: "Dompet", Nav: "wallets", User: &u, Data: d})
+	s.render(w, r, status, "wallets", view{Title: "Dompet", Nav: "wallets", Tab: "wallets", User: &u, Data: d})
 }
 
 func (s *Server) addWallet(w http.ResponseWriter, r *http.Request, u store.User) {
@@ -95,7 +95,25 @@ func (s *Server) addIncome(w http.ResponseWriter, r *http.Request, u store.User)
 }
 
 func (s *Server) deleteIncome(w http.ResponseWriter, r *http.Request, u store.User) {
-	s.walletsDone(w, r, u, s.store.DeleteIncome(r.Context(), u.ID, pathID(r)), "income-delete")
+	s.walletsDone(w, r, u, s.store.DeleteIncome(r.Context(), u.ID, pathID(r)), "undo")
+}
+
+func (s *Server) transfer(w http.ResponseWriter, r *http.Request, u store.User) {
+	from, _ := strconv.ParseInt(r.FormValue("from"), 10, 64)
+	to, _ := strconv.ParseInt(r.FormValue("to"), 10, 64)
+	amount, err := parseAmount(r.FormValue("amount"))
+	if err == nil && from == to {
+		err = errors.New("Pilih dua dompet yang berbeda.")
+	}
+	if err != nil {
+		s.renderWallets(w, r, http.StatusUnprocessableEntity, u, walletsData{Error: err.Error()})
+		return
+	}
+	s.walletsDone(w, r, u, walletGone(s.store.Transfer(r.Context(), u.ID, from, to, amount, s.today())), "transfer")
+}
+
+func (s *Server) deleteTransfer(w http.ResponseWriter, r *http.Request, u store.User) {
+	s.walletsDone(w, r, u, s.store.DeleteTransfer(r.Context(), u.ID, pathID(r)), "undo")
 }
 
 func (s *Server) walletName(w http.ResponseWriter, r *http.Request, u store.User) (string, bool) {

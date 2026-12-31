@@ -51,6 +51,10 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request, u store.User) {
 		problem = "Rentang laporan maksimal satu tahun."
 	}
 	if problem != "" {
+		if r.Header.Get("X-Requested-With") == "fetch" {
+			http.Error(w, problem, http.StatusUnprocessableEntity)
+			return
+		}
 		s.render(w, r, http.StatusUnprocessableEntity, "message", view{Title: "Laporan belum bisa dibuat", User: &u, Data: message{Text: problem}})
 		return
 	}
@@ -320,15 +324,15 @@ func (d report) write(out *bytes.Buffer, loc *time.Location) error {
 
 	if len(d.Wallets) > 0 {
 		p.heading("Dompet")
-		cols := []column{{"Dompet", 60, "L"}, {"Masuk", 38, "R"}, {"Keluar", 38, "R"}, {"Saldo saat ini", 38, "R"}}
+		cols := []column{{"Dompet", 46, "L"}, {"Masuk", 32, "R"}, {"Keluar", 32, "R"}, {"Pindahan", 32, "R"}, {"Saldo saat ini", 32, "R"}}
 		p.tableHead(cols)
 		loose := d.Ledger.Total
 		for _, w := range d.Wallets {
 			loose -= w.Out
-			p.tableRow(cols, w.Name, rupiah(w.In), rupiah(w.Out), rupiah(w.Balance))
+			p.tableRow(cols, w.Name, rupiah(w.In), rupiah(w.Out), signed(w.Moved), rupiah(w.Balance))
 		}
 		if loose > 0 {
-			p.tableRow(cols, noWallet, "", rupiah(loose), "")
+			p.tableRow(cols, noWallet, "", rupiah(loose), "", "")
 		}
 	}
 

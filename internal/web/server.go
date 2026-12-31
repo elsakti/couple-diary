@@ -63,7 +63,13 @@ func New(cfg Config, st *store.Store) (*Server, error) {
 	s.worker = bytes.ReplaceAll(worker, []byte("__VERSION__"), []byte(s.version))
 
 	funcs := template.FuncMap{
-		"rupiah":   rupiah,
+		"rupiah": rupiah,
+		"digits": digits,
+		"signed": signed,
+		"abs":    func(n int64) int64 { return max(n, -n) },
+		"fields": func(e store.Expense, wallets []store.Wallet) expenseFields {
+			return expenseFields{e, wallets, categories}
+		},
 		"category": categoryLabel,
 		"asset":    func(name string) string { return "/static/" + name + "?v=" + s.version },
 		// Nama ikon selalu konstanta dari template atau daftar kategori, bukan input pengguna.
@@ -74,15 +80,15 @@ func New(cfg Config, st *store.Store) (*Server, error) {
 		"expenseMeta":  expenseMeta,
 		"initial":      initial,
 		"clock":        func(t time.Time) string { return t.In(cfg.Location).Format("15:04") },
-		"args": func(kind string, id int64, private bool, date string) entryArgs {
-			return entryArgs{kind, id, private, date}
+		"args": func(kind string, id int64, private, split bool, date string) entryArgs {
+			return entryArgs{kind, id, private, split, date}
 		},
 		"dayOf": func(date string) string {
 			t, _ := parseDate(date, cfg.Location)
 			return strconv.Itoa(t.Day()) + " " + monthNames[t.Month()][:3]
 		},
 	}
-	for _, name := range []string{"day", "month", "wallets", "dashboard", "settings", "login", "register", "message"} {
+	for _, name := range []string{"day", "month", "recurring", "split", "wallets", "goals", "dashboard", "settings", "login", "register", "message"} {
 		t, err := template.New("").Funcs(funcs).ParseFS(assets, "templates/layout.html", "templates/"+name+".html")
 		if err != nil {
 			return nil, err
@@ -121,9 +127,28 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /entries/tasks", s.auth(s.addTask))
 	mux.HandleFunc("POST /entries/tasks/{id}/done", s.auth(s.setTaskDone))
 	mux.HandleFunc("POST /entries/expenses", s.auth(s.addExpense))
-	mux.HandleFunc("POST /entries/expenses/{id}/wallet", s.auth(s.setExpenseWallet))
+	mux.HandleFunc("POST /entries/expenses/{id}", s.auth(s.updateExpense))
 	mux.HandleFunc("POST /entries/{kind}/{id}/private", s.auth(s.setPrivate))
 	mux.HandleFunc("POST /entries/{kind}/{id}/delete", s.auth(s.deleteEntry))
+
+	mux.HandleFunc("POST /budgets", s.auth(s.setBudgets))
+	mux.HandleFunc("GET /recurring", s.auth(s.recurring))
+	mux.HandleFunc("POST /recurring", s.auth(s.saveRecurring))
+	mux.HandleFunc("POST /recurring/{id}", s.auth(s.saveRecurring))
+	mux.HandleFunc("POST /recurring/{id}/delete", s.auth(s.deleteRecurring))
+
+	mux.HandleFunc("GET /split", s.auth(s.split))
+	mux.HandleFunc("POST /settlements", s.auth(s.settle))
+	mux.HandleFunc("POST /settlements/{id}/wallet", s.auth(s.setSettlementWallet))
+	mux.HandleFunc("POST /settlements/{id}/delete", s.auth(s.deleteSettlement))
+
+	mux.HandleFunc("GET /goals", s.auth(s.goals))
+	mux.HandleFunc("POST /goals", s.auth(s.saveGoal))
+	mux.HandleFunc("POST /goals/{id}", s.auth(s.saveGoal))
+	mux.HandleFunc("POST /goals/{id}/done", s.auth(s.setGoalDone))
+	mux.HandleFunc("POST /goals/{id}/delete", s.auth(s.deleteGoal))
+	mux.HandleFunc("POST /goals/{id}/deposits", s.auth(s.addDeposit))
+	mux.HandleFunc("POST /deposits/{id}/delete", s.auth(s.deleteDeposit))
 
 	mux.HandleFunc("GET /wallets", s.auth(s.wallets))
 	mux.HandleFunc("POST /wallets", s.auth(s.addWallet))
@@ -131,6 +156,8 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /wallets/{id}/delete", s.auth(s.deleteWallet))
 	mux.HandleFunc("POST /wallets/{id}/income", s.auth(s.addIncome))
 	mux.HandleFunc("POST /income/{id}/delete", s.auth(s.deleteIncome))
+	mux.HandleFunc("POST /transfers", s.auth(s.transfer))
+	mux.HandleFunc("POST /transfers/{id}/delete", s.auth(s.deleteTransfer))
 
 	mux.HandleFunc("POST /push/subscribe", s.auth(s.subscribe))
 	mux.HandleFunc("POST /push/unsubscribe", s.auth(s.unsubscribe))
@@ -217,6 +244,7 @@ func (s *Server) offline(w http.ResponseWriter, r *http.Request) {
 type view struct {
 	Title string
 	Nav   string
+	Tab   string // bagian yang aktif di halaman yang punya tab
 	User  *store.User
 	Theme string // diisi render
 	Date  string // tanggal yang sedang dibuka, dipakai menu tambah
@@ -230,7 +258,15 @@ type entryArgs struct {
 	Kind    string
 	ID      int64
 	Private bool
+	Split   bool
 	Date    string
+}
+
+// expenseFields adalah parameter template "expense-fields".
+type expenseFields struct {
+	Expense    store.Expense
+	Wallets    []store.Wallet
+	Categories []category
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name string, v view) {

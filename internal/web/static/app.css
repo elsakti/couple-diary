@@ -29,6 +29,8 @@ img { display: block; max-width: 100%; height: auto; }
 .money { font-weight: 650; white-space: nowrap; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+* { scrollbar-width: none; }
+::-webkit-scrollbar { display: none; }
 summary { cursor: pointer; list-style: none; }
 summary::-webkit-details-marker { display: none; }
 details:not([open]) > :not(summary) { display: none; }
@@ -148,13 +150,14 @@ main:has(#tab-theirs:checked) .column.theirs { display: grid; }
 .panel form > label { width: 100%; }
 .pair label { width: 100%; }
 .halves { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: .75rem; }
+.narrow .halves { width: 100%; }
 .halves > * { min-width: 0; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
 
 .add > summary { display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 3rem; border-radius: 1.5rem; background: var(--mint); color: var(--green); font-weight: 650; }
 .add[open] > summary { justify-content: start; min-height: 2.75rem; background: none; }
 .add[open] > summary .i { rotate: 45deg; }
-.report[open] > summary .i { rotate: none; }
+.still[open] > summary .i { rotate: none; }
 .add form { display: grid; gap: .875rem; }
 .quick { display: grid; grid-template-columns: 1fr 3rem 3rem; gap: .5rem; }
 .quick button { width: 3rem; padding: 0; }
@@ -190,8 +193,21 @@ main:has(#tab-theirs:checked) .column.theirs { display: grid; }
 .wallet > .more > summary { top: .75rem; right: .5rem; }
 .wallet { position: relative; }
 .icon-only { min-height: 2.75rem; }
+.switches { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
+.nowrap { white-space: nowrap; }
+.money small { font-size: .75rem; }
+progress.near::-webkit-progress-value { background: var(--mark); }
+progress.near::-moz-progress-bar { background: var(--mark); }
+progress.over::-webkit-progress-value { background: var(--danger); }
+progress.over::-moz-progress-bar { background: var(--danger); }
+.alerts { display: grid; gap: .5rem; }
+.alerts li { display: flex; gap: .5rem; font-size: .875rem; }
+.saved strong { font-size: 1.5rem; letter-spacing: -.02em; }
+.goalbar { display: block; width: 100%; height: .625rem; border-radius: 1rem; background: var(--mint); }
+.goalbar .me { fill: var(--me); }
+.goalbar .them { fill: var(--them); }
 
-.scope { display: grid; grid-template-columns: 1fr 1fr; padding: .25rem; border-radius: 1.75rem; background: var(--mint); max-width: 24rem; }
+.scope { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: 100%; padding: .25rem; border-radius: 1.75rem; background: var(--mint); max-width: 24rem; }
 .scope a { display: grid; place-items: center; min-height: 2.75rem; border-radius: 1.5rem; color: var(--text); text-decoration: none; }
 .scope [aria-current] { background: var(--card); box-shadow: var(--shadow); }
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
@@ -294,7 +310,12 @@ main:has(.door) { padding: 0; }
   .dock > a { font-size: .6875rem; }
   .hero, .columns, .narrow { padding-inline: .75rem; }
   .expense .badge { display: none; }
-  .expense, .expense:has(.more) { grid-template-columns: 0 1fr auto 1.75rem; }
+  .expense { grid-template-columns: 1fr auto; }
+  .expense:has(.more) { grid-template-columns: 1fr auto 1.75rem; }
+  .share progress { grid-column: 1 / -1; }
+  .total dl { gap: .5rem; }
+  .total dl div { padding-inline: .75rem .25rem; }
+  .total dd { font-size: .875rem; }
 }
 @media (min-width: 60rem) {
   main { padding: 0 0 3rem 6rem; }

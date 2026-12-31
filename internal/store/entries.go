@@ -30,6 +30,8 @@ type Expense struct {
 	Private  bool
 	WalletID int64  // 0 berarti tanpa dompet
 	Wallet   string // nama dompet; selalu kosong untuk pengeluaran pasangan
+	Split    bool   // dibagi dua dengan pasangan saat ini
+	Routine  bool   // dicatat otomatis oleh pengeluaran rutin
 }
 
 type Day struct {
@@ -84,14 +86,14 @@ func (s *Store) Day(ctx context.Context, viewer int64, scope Scope, date string)
 	if err != nil {
 		return d, err
 	}
-	d.Expenses, err = collect(ctx, s.db, selectExpenses+where, scanExpense, viewer, viewer, viewer, date)
+	d.Expenses, err = collect(ctx, s.db, selectExpenses+where, scanExpense, viewer, viewer, viewer, viewer, date)
 	return d, err
 }
 
 // ExpensesBetween mengambil rentang [from, until).
 func (s *Store) ExpensesBetween(ctx context.Context, viewer int64, scope Scope, from, until string) ([]Expense, error) {
 	return collect(ctx, s.db, selectExpenses+` WHERE `+string(scope)+`
-		AND entry_date >= ? AND entry_date < ? ORDER BY entry_date DESC, id DESC`, scanExpense, viewer, viewer, viewer, from, until)
+		AND entry_date >= ? AND entry_date < ? ORDER BY entry_date DESC, id DESC`, scanExpense, viewer, viewer, viewer, viewer, from, until)
 }
 
 // ActiveDates mengembalikan tanggal dalam [from, until) yang punya catatan apa pun.
@@ -136,17 +138,35 @@ func (s *Store) SetTaskDone(ctx context.Context, userID, id int64, done bool) er
 // AddExpense mengembalikan ErrNotFound bila dompetnya bukan milik user.
 func (s *Store) AddExpense(ctx context.Context, userID int64, e Expense) error {
 	return mustAffect(s.db.ExecContext(ctx, `
-		INSERT INTO expenses (user_id, entry_date, amount, category, note, is_private, wallet_id)
-		SELECT ?, ?, ?, ?, ?, ?, NULLIF(?, 0) WHERE `+ownWallet,
-		userID, e.Date, e.Amount, e.Category, e.Note, e.Private, e.WalletID, e.WalletID, e.WalletID, userID))
+		INSERT INTO expenses (user_id, entry_date, amount, category, note, is_private, wallet_id, split_with)
+		SELECT ?, ?, ?, ?, ?, ?, NULLIF(?, 0), CASE WHEN ? THEN `+partnerID+` END WHERE `+ownWallet,
+		userID, e.Date, e.Amount, e.Category, e.Note, e.Private, e.WalletID, e.Split && !e.Private, userID,
+		e.WalletID, e.WalletID, userID))
+}
+
+// UpdateExpense mengganti semua isi kecuali status privat, yang punya tombolnya sendiri.
+func (s *Store) UpdateExpense(ctx context.Context, userID int64, e Expense) error {
+	return mustAffect(s.db.ExecContext(ctx, `
+		UPDATE expenses SET entry_date = ?, amount = ?, category = ?, note = ?, wallet_id = NULLIF(?, 0),
+			split_with = CASE WHEN ? AND is_private = 0 THEN `+partnerID+` END
+		WHERE id = ? AND user_id = ? AND `+ownWallet,
+		e.Date, e.Amount, e.Category, e.Note, e.WalletID, e.Split, userID, e.ID, userID, e.WalletID, e.WalletID, userID))
 }
 
 func (s *Store) SetPrivate(ctx context.Context, userID int64, kind Kind, id int64, private bool) error {
 	if !kind.Valid() {
 		return ErrNotFound
 	}
-	return mustAffect(s.db.ExecContext(ctx,
-		fmt.Sprintf(`UPDATE %s SET is_private = ? WHERE id = ? AND user_id = ?`, kind), private, id, userID))
+	return mustAffect(s.db.ExecContext(ctx, setPrivate(kind)+` WHERE id = ? AND user_id = ?`, private, id, userID))
+}
+
+// setPrivate menerima satu parameter: privat atau tidak. Pengeluaran yang dijadikan privat lepas
+// dari patungan, karena pasangan tidak bisa lagi melihat asal hutangnya.
+func setPrivate(kind Kind) string {
+	if kind == Expenses {
+		return `UPDATE expenses SET is_private = ?1, split_with = CASE WHEN ?1 THEN NULL ELSE split_with END`
+	}
+	return fmt.Sprintf(`UPDATE %s SET is_private = ?1`, kind)
 }
 
 func (s *Store) Delete(ctx context.Context, userID int64, kind Kind, id int64) error {
@@ -160,7 +180,7 @@ func (s *Store) Delete(ctx context.Context, userID int64, kind Kind, id int64) e
 func (s *Store) HideAll(ctx context.Context, userID int64) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		for _, kind := range []Kind{Journals, Tasks, Expenses} {
-			if _, err := tx.Exec(fmt.Sprintf(`UPDATE %s SET is_private = 1 WHERE user_id = ?`, kind), userID); err != nil {
+			if _, err := tx.Exec(setPrivate(kind)+` WHERE user_id = ?`, true, userID); err != nil {
 				return err
 			}
 		}
@@ -168,18 +188,27 @@ func (s *Store) HideAll(ctx context.Context, userID int64) error {
 	})
 }
 
-// Dua parameter pertama adalah id user yang login: dompet hanya terisi untuk pemiliknya,
+// Tiga parameter pertama adalah id user yang login: dompet hanya terisi untuk pemiliknya,
 // jadi pengeluaran pasangan tidak pernah membawa id atau nama dompetnya.
 const selectExpenses = `SELECT id, entry_date, amount, category, note, is_private,
 	COALESCE((SELECT w.id FROM wallets w WHERE w.id = expenses.wallet_id AND w.user_id = ?), 0),
-	COALESCE((SELECT w.name FROM wallets w WHERE w.id = expenses.wallet_id AND w.user_id = ?), '')
+	COALESCE((SELECT w.name FROM wallets w WHERE w.id = expenses.wallet_id AND w.user_id = ?), ''),
+	COALESCE(split_with IN (SELECT user_id FROM couple_members
+		WHERE couple_id = (SELECT couple_id FROM couple_members WHERE user_id = ?)), 0),
+	recurring_id IS NOT NULL
 	FROM expenses`
 
 func scanExpense(r *sql.Rows, e *Expense) error {
-	return r.Scan(&e.ID, &e.Date, &e.Amount, &e.Category, &e.Note, &e.Private, &e.WalletID, &e.Wallet)
+	return r.Scan(&e.ID, &e.Date, &e.Amount, &e.Category, &e.Note, &e.Private, &e.WalletID, &e.Wallet, &e.Split, &e.Routine)
 }
 
-func collect[T any](ctx context.Context, db *sql.DB, query string, scan func(*sql.Rows, *T) error, args ...any) ([]T, error) {
+// querier dipenuhi *sql.DB dan *sql.Tx.
+type querier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func collect[T any](ctx context.Context, db querier, query string, scan func(*sql.Rows, *T) error, args ...any) ([]T, error) {
 	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err

@@ -1,0 +1,91 @@
+{{define "main"}}{{$d := .Data}}
+<header class="hero">
+  {{template "wallet-tabs" .}}
+  <div class="title"><h1>Target tabungan</h1></div>
+</header>
+<div class="narrow">
+{{range $d.Active}}{{$g := .}}
+<section class="card wallet">
+  <header><span class="badge">{{icon "target"}}</span><h2>{{.Name}}{{if .Private}} {{template "private"}}{{end}}</h2></header>
+  {{if .Mine}}
+  <details class="more"><summary aria-label="Opsi target {{.Name}}">{{icon "ellipsis"}}{{icon "x"}}</summary>
+    <div class="panel">
+      <form method="post" action="/goals/{{.ID}}" data-region="page">
+        <label>Nama target<input name="name" value="{{.Name}}" maxlength="60" required autocomplete="off"></label>
+        {{template "amount" .Amount}}
+        <label>Tenggat, boleh kosong<input type="date" name="due" value="{{.Due}}"></label>
+        <button class="soft">Simpan perubahan</button>
+      </form>
+      <div class="actions">
+        <form method="post" action="/goals/{{.ID}}/done" data-region="page" data-confirm="Tandai selesai? Uangnya dianggap sudah dipakai dan tidak kembali ke dompet.">
+          <input type="hidden" name="done" value="1"><button class="soft">{{icon "check"}}Tandai selesai</button>
+        </form>
+        <form method="post" action="/goals/{{.ID}}/delete" data-region="page" data-confirm="Hapus target {{.Name}}? Semua setoran dibatalkan dan kembali ke dompet masing-masing.">
+          <button class="danger">{{icon "trash-2"}}Hapus</button>
+        </form>
+      </div>
+    </div>
+  </details>
+  {{end}}
+  {{template "goal-progress" .}}
+  <p class="none">{{.Note}}</p>
+  {{if and $d.Partner (not .Private)}}<ul class="legend"><li><i></i>Kamu, {{rupiah .Me}}</li><li><i class="them"></i>{{$d.Partner.Name}}, {{rupiah .Them}}</li></ul>{{end}}
+  <details class="add"><summary>{{icon "plus"}}Setor</summary>
+    <form method="post" action="/goals/{{.ID}}/deposits" data-region="page">
+      {{template "amount" 0}}
+      {{if $d.Wallets}}<label>Dari dompet<select name="wallet">
+        {{template "wallet-options" $d.Wallets}}<option value="0">Tanpa dompet</option>
+      </select></label>{{end}}
+      <button>Setor ke {{.Name}}</button>
+    </form>
+  </details>
+  {{template "deposits" .}}
+</section>
+{{end}}
+
+<section class="card">
+  <header><span class="badge">{{icon "plus"}}</span><h2>Target baru</h2></header>
+  {{if not $d.Active}}<p>Misalnya Liburan Bali. {{if $d.Partner}}Kamu dan {{$d.Partner.Name}} sama-sama bisa menyetor dan melihat progresnya.{{else}}Setelah terhubung, pasanganmu juga bisa menyetor.{{end}}</p>{{end}}
+  <form method="post" action="/goals" data-region="page">
+    <label>Nama target<input name="name" maxlength="60" required autocomplete="off" placeholder="Liburan Bali"></label>
+    {{template "amount" 0}}
+    <label>Tenggat, boleh kosong<input type="date" name="due" min="{{$d.Today}}"></label>
+    {{template "switch" false}}
+    <button>Buat target</button>
+    <small>Target privat cocok untuk kejutan: hanya kamu yang melihatnya, dan ini tidak bisa diubah nanti. Setoran tidak dihitung sebagai pengeluaran.</small>
+  </form>
+</section>
+
+{{if $d.Done}}
+<section class="card">
+  <header><span class="badge">{{icon "check"}}</span><h2>Sudah selesai</h2></header>
+  <ul>
+  {{range $d.Done}}
+    <li class="row expense"><span class="badge">{{icon "target"}}</span><p>{{.Name}}{{if .Private}} {{template "private"}}{{end}}<small>Terkumpul {{rupiah .Saved}} dari {{rupiah .Amount}}</small></p>
+      {{if .Mine}}<form method="post" action="/goals/{{.ID}}/done" data-region="page"><input type="hidden" name="done" value="0"><button class="soft icon-only">Buka lagi</button></form>{{end}}
+    </li>
+  {{end}}
+  </ul>
+</section>
+{{end}}
+</div>
+{{end}}
+
+{{define "goal-progress"}}
+<p class="saved"><strong>{{rupiah .Saved}}</strong> dari {{rupiah .Amount}}</p>
+<svg class="goalbar" viewBox="0 0 100 1" preserveAspectRatio="none" role="img" aria-label="Terkumpul {{rupiah .Saved}} dari {{rupiah .Amount}}"><rect class="me" width="{{.Bar}}" height="1"/><rect class="them" x="{{.Bar}}" width="{{.BarThem}}" height="1"/></svg>
+{{end}}
+
+{{define "deposits"}}{{if .Deposits}}
+<details class="numbers"><summary>Riwayat setoran{{icon "chevron-right"}}</summary>
+  <ul>
+  {{range .Deposits}}
+    <li class="row expense"><p>{{if .Mine}}Kamu{{else}}{{.Name}}{{end}}<small>{{dayOf .Date}}</small></p><span class="money">{{rupiah .Amount}}</span>
+      {{if .Mine}}<form method="post" action="/deposits/{{.ID}}/delete" data-region="page" data-confirm="Batalkan setoran {{rupiah .Amount}}? Uangnya kembali ke dompetmu.">
+        <button class="danger icon-only" aria-label="Batalkan setoran {{rupiah .Amount}}">{{icon "trash-2"}}</button>
+      </form>{{end}}
+    </li>
+  {{end}}
+  </ul>
+</details>
+{{end}}{{end}}

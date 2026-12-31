@@ -31,7 +31,8 @@ type dayData struct {
 	Categories         []category
 	MySpent, TheySpent int64
 	Wallets            []store.Wallet
-	Wallet             int64 // dompet yang terpilih di form
+	Wallet             int64    // dompet yang terpilih di form
+	Budgets            []budget // yang hampir atau sudah habis bulan ini
 }
 
 type weekDay struct {
@@ -79,6 +80,18 @@ func (s *Server) day(w http.ResponseWriter, r *http.Request, u store.User) {
 		s.fail(w, r, err)
 		return
 	}
+	if month := today[:7]; key[:7] == month {
+		all, err := s.budgets(r, u, month)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		for _, b := range all {
+			if b.Class != "" {
+				d.Budgets = append(d.Budgets, b)
+			}
+		}
+	}
 	d.MySpent, d.TheySpent = sum(d.Mine.Expenses), sum(d.Theirs.Expenses)
 
 	monday := date.AddDate(0, 0, -(int(date.Weekday())+6)%7)
@@ -110,6 +123,9 @@ type monthData struct {
 	Partner              *store.User
 	Together, MineShared int64
 	From, To             string // isian awal form laporan
+	Month                string
+	Budgets              []budget
+	Limits               []budgetLimit
 }
 
 type ledger struct {
@@ -153,11 +169,21 @@ func (s *Server) month(w http.ResponseWriter, r *http.Request, u store.User) {
 		From: from.Format(dateLayout), To: until.AddDate(0, 0, -1).Format(dateLayout),
 		Mine: newLedger(mine), Theirs: newLedger(theirs),
 	}
+	d.Month = from.Format(monthLayout)
+	limits, err := s.store.Budgets(r.Context(), u.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	d.Budgets = newBudgets(limits, mine, d.Month, time.Now().In(s.cfg.Location))
+	for _, c := range categories {
+		d.Limits = append(d.Limits, budgetLimit{c, limits[c.Key]})
+	}
 	// Catatan privat dikeluarkan supaya totalnya sama di kedua akun dan tidak membocorkan
 	// jumlah yang disembunyikan.
 	d.MineShared = d.Mine.Total - d.Mine.Private
 	d.Together = d.MineShared + d.Theirs.Total
-	s.render(w, r, http.StatusOK, "month", view{Title: "Pengeluaran " + d.Heading, Nav: "month", User: &u, Data: d})
+	s.render(w, r, http.StatusOK, "month", view{Title: "Pengeluaran " + d.Heading, Nav: "month", Tab: "month", User: &u, Data: d})
 }
 
 func newLedger(items []store.Expense) ledger {
@@ -211,7 +237,7 @@ func (s *Server) addJournal(w http.ResponseWriter, r *http.Request, u store.User
 	if !ok {
 		return
 	}
-	s.withDate(w, r, func(date string) error {
+	s.withDate(w, r, "d", func(date string) error {
 		return s.store.AddJournal(r.Context(), u.ID, date, body, r.FormValue("private") == "1")
 	})
 }
@@ -221,7 +247,7 @@ func (s *Server) updateJournal(w http.ResponseWriter, r *http.Request, u store.U
 	if !ok {
 		return
 	}
-	s.withDate(w, r, func(string) error { return s.store.UpdateJournal(r.Context(), u.ID, pathID(r), body) })
+	s.withDate(w, r, "d", func(string) error { return s.store.UpdateJournal(r.Context(), u.ID, pathID(r), body) })
 }
 
 func (s *Server) addTask(w http.ResponseWriter, r *http.Request, u store.User) {
@@ -229,44 +255,59 @@ func (s *Server) addTask(w http.ResponseWriter, r *http.Request, u store.User) {
 	if !ok {
 		return
 	}
-	s.withDate(w, r, func(date string) error {
+	s.withDate(w, r, "d", func(date string) error {
 		return s.store.AddTask(r.Context(), u.ID, date, title, r.FormValue("private") == "1")
 	})
 }
 
 func (s *Server) setTaskDone(w http.ResponseWriter, r *http.Request, u store.User) {
-	s.withDate(w, r, func(string) error {
+	s.withDate(w, r, "d", func(string) error {
 		return s.store.SetTaskDone(r.Context(), u.ID, pathID(r), r.FormValue("done") == "1")
 	})
 }
 
-func (s *Server) addExpense(w http.ResponseWriter, r *http.Request, u store.User) {
+// expenseForm membaca isian yang sama di form pengeluaran dan pengeluaran rutin.
+func expenseForm(r *http.Request) (store.Expense, error) {
 	amount, err := parseAmount(r.FormValue("amount"))
+	e := store.Expense{
+		Amount: amount, Category: r.FormValue("category"), Note: strings.TrimSpace(r.FormValue("note")),
+		Private: r.FormValue("private") == "1", Split: r.FormValue("split") == "1", WalletID: walletID(r),
+	}
+	switch {
+	case err != nil:
+		return e, err
+	case !validCategory(e.Category):
+		return e, errors.New("Pilih kategori yang tersedia.")
+	case utf8.RuneCountInString(e.Note) > maxLine:
+		return e, errors.New("Keterangan maksimal 200 karakter.")
+	case e.Private && e.Split:
+		return e, errors.New("Pengeluaran privat tidak bisa dibagi dua, karena pasanganmu tidak bisa melihatnya.")
+	}
+	return e, nil
+}
+
+func (s *Server) addExpense(w http.ResponseWriter, r *http.Request, u store.User) {
+	e, err := expenseForm(r)
 	if err != nil {
 		s.reject(w, r, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
-	e := store.Expense{
-		Amount: amount, Category: r.FormValue("category"),
-		Note: strings.TrimSpace(r.FormValue("note")), Private: r.FormValue("private") == "1", WalletID: walletID(r),
-	}
-	if !validCategory(e.Category) {
-		s.reject(w, r, http.StatusUnprocessableEntity, "Pilih kategori yang tersedia.")
-		return
-	}
-	if utf8.RuneCountInString(e.Note) > maxLine {
-		s.reject(w, r, http.StatusUnprocessableEntity, "Keterangan maksimal 200 karakter.")
-		return
-	}
-	s.withDate(w, r, func(date string) error {
+	s.withDate(w, r, "d", func(date string) error {
 		e.Date = date
 		return walletGone(s.store.AddExpense(r.Context(), u.ID, e))
 	})
 }
 
-func (s *Server) setExpenseWallet(w http.ResponseWriter, r *http.Request, u store.User) {
-	s.withDate(w, r, func(string) error {
-		return walletGone(s.store.SetExpenseWallet(r.Context(), u.ID, pathID(r), walletID(r)))
+// updateExpense kembali ke tanggal yang baru, bukan tanggal asal catatannya.
+func (s *Server) updateExpense(w http.ResponseWriter, r *http.Request, u store.User) {
+	e, err := expenseForm(r)
+	if err != nil {
+		s.reject(w, r, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	s.withDate(w, r, "date", func(date string) error {
+		e.ID, e.Date = pathID(r), date
+		return walletGone(s.store.UpdateExpense(r.Context(), u.ID, e))
 	})
 }
 
@@ -281,20 +322,20 @@ func walletGone(err error) error {
 }
 
 func (s *Server) setPrivate(w http.ResponseWriter, r *http.Request, u store.User) {
-	s.withDate(w, r, func(string) error {
+	s.withDate(w, r, "d", func(string) error {
 		return s.store.SetPrivate(r.Context(), u.ID, store.Kind(r.PathValue("kind")), pathID(r), r.FormValue("private") == "1")
 	})
 }
 
 func (s *Server) deleteEntry(w http.ResponseWriter, r *http.Request, u store.User) {
-	s.withDate(w, r, func(string) error {
+	s.withDate(w, r, "d", func(string) error {
 		return s.store.Delete(r.Context(), u.ID, store.Kind(r.PathValue("kind")), pathID(r))
 	})
 }
 
 // withDate memvalidasi tanggal form, menjalankan fn, lalu kembali ke halaman tanggal itu.
-func (s *Server) withDate(w http.ResponseWriter, r *http.Request, fn func(date string) error) {
-	date := r.FormValue("d")
+func (s *Server) withDate(w http.ResponseWriter, r *http.Request, field string, fn func(date string) error) {
+	date := r.FormValue(field)
 	if _, ok := parseDate(date, s.cfg.Location); !ok {
 		s.reject(w, r, http.StatusUnprocessableEntity, "Tanggal tidak valid.")
 		return
